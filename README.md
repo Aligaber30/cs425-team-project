@@ -14,7 +14,7 @@ CS425 Service-Oriented Computing, MSA University. Deadline: **Friday 25 December
 | 3 | | | | |
 | 4 | | | | |
 
-(Add one row per member, at most 7.)
+
 
 ## What each member builds
 
