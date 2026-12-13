@@ -1,0 +1,53 @@
+# CS425 Team Project
+
+> Project name: **TBD** (the team has not chosen the idea yet)
+
+CS425 Service-Oriented Computing, MSA University. Deadline: **Friday 25 December 2026, 11:59 PM**
+(submit the project name and this GitHub link on Moodle).
+
+## Team
+
+| # | Name | GitHub username | NestJS microservices | Real-time feature |
+|---|------|-----------------|----------------------|-------------------|
+| 1 | Shahd Eldaly | | TBD | TBD |
+| 2 | | | | |
+| 3 | | | | |
+| 4 | | | | |
+
+(Add one row per member, at most 7.)
+
+## What each member builds
+
+- At least 2 NestJS microservices
+- One real-time feature that is different from every teammate's
+- Next.js pages using CSR, SSR, SSG and ISR
+- All the NestJS building blocks
+- Detailed documentation of their own work (in `docs/<your-name>/`)
+
+## Folder structure
+
+```
+cs425-team-project/
+  services/     one sub-folder per microservice (e.g. services/auth-service)
+  frontend/     the Next.js app
+  docs/         one sub-folder per member with their documentation
+```
+
+## Team rules
+
+1. **Everyone commits their own work** from their own GitHub account. A member with no visible commits cannot get marks.
+2. Work on your own branch (`git checkout -b yourname/feature`) and open a pull request into `main`.
+3. Never commit `node_modules`, `.env` files, passwords or API keys.
+4. Every service and the frontend must be deployed online (for example on Vercel). Put the live URLs below.
+
+## Live URLs
+
+| Part | URL |
+|------|-----|
+| Frontend | TBD |
+| Services | TBD |
+
+## Also used for CS442
+
+This system is also the one the team tests in the CS442 final project (EP/BVA, Katalon, Selenium, Postman + Jest).
+Authentication plus at least two other feature groups are needed for that, so agree early who builds the login service.
