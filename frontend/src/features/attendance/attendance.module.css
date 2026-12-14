@@ -1,0 +1,184 @@
+/* Layout for Hala's attendance and children pages. Colours only come from the shared
+   variables in globals.css (DESIGN.md); nothing new is added. */
+
+.scanGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.scanForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+.scanForm > :first-child {
+  flex: 1 1 14rem;
+}
+
+.camera {
+  width: 100%;
+  max-width: 420px;
+  min-height: 240px;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--ink);
+}
+
+.result {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 1rem;
+}
+.result small {
+  font-weight: 600;
+}
+
+.neutralBox {
+  padding: 0.85rem 1rem;
+  border-radius: var(--r-sm);
+  background: var(--sun);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.hint {
+  margin-top: 0.75rem;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 1rem;
+}
+
+.childCard {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  padding: 1.25rem;
+  border-radius: var(--r-md);
+  background: var(--white);
+  border: 1.5px solid var(--line);
+}
+.childCard h3 {
+  font-size: 1.25rem;
+}
+.childCard dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.75rem;
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+.childCard dt {
+  font-weight: 700;
+  color: var(--ink);
+}
+.childCard dd {
+  margin: 0;
+}
+
+.qrBox {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: var(--r-sm);
+  background: var(--white);
+}
+.qrBox p {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+.toolbar :global(.field) {
+  max-width: 18rem;
+}
+
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(23, 40, 74, 0.45);
+}
+.dialog {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  width: min(380px, 100%);
+  padding: 1.5rem;
+  border-radius: var(--r-md);
+  background: var(--white);
+  text-align: center;
+}
+
+.rules {
+  display: grid;
+  gap: 1rem;
+}
+.rules ol,
+.rules ul {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--text);
+}
+.rules strong {
+  color: var(--ink);
+}
+
+@media (max-width: 800px) {
+  .scanGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Printing a child's QR card: only the card in the dialog is printed. */
+@media print {
+  :global(body *) {
+    visibility: hidden;
+  }
+  .dialog,
+  .dialog * {
+    visibility: visible;
+  }
+  .dialog {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  .dialog button {
+    display: none;
+  }
+}
+
+/* Codes and small buttons stay on one line in narrow tables. */
+.nowrap,
+.nowrap :global(.button) {
+  white-space: nowrap;
+}
