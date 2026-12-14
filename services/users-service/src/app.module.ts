@@ -1,7 +1,10 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { HealthModule } from './health/health.module';
 import { InternalKeyGuard } from './common/internal-key.guard';
 import { JwtAuthGuard } from './common/jwt-auth.guard';
 import { RequestIdMiddleware } from './common/request-id.middleware';
@@ -21,9 +24,12 @@ import { UsersModule } from './users/users.module';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({ uri: config.getOrThrow<string>('MONGO_URI') }),
     }),
+    // Rate limiting: at most 120 requests a minute from one address (stops simple flooding).
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     UsersModule,
+    HealthModule,
   ],
-  providers: [JwtAuthGuard, RolesGuard, InternalKeyGuard],
+  providers: [JwtAuthGuard, RolesGuard, InternalKeyGuard, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

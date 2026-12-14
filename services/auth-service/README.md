@@ -39,13 +39,27 @@ You should see `auth-service is running on http://localhost:4001`.
 
 The stream takes the token in the URL because the browser's `EventSource` cannot send headers.
 
+Also: `GET /health` (service and database status) and `GET /docs` (interactive Swagger page where every route can be tried).
+Login and sign-up are limited to 10 tries a minute per address (answer 429 after that), to slow down password guessing.
+
 ## NestJS building blocks used (for the project documentation)
 
-- **Modules:** `AppModule`, `AuthModule`, `RequestsModule`, `UsersClientModule`. **Controllers:** `AuthController`, `RequestsController`.
-- **Providers:** `AuthService`, `RequestsService`, `AlertsService` (RxJS `Subject` behind the SSE stream), `UsersClient` (HTTP calls to users-service with `@nestjs/axios`).
-- **DTOs and validation pipe**, **`ParseObjectIdPipe`**, **`JwtAuthGuard`**, **`JwtQueryAuthGuard`** (token in the query, only for the stream), **`RolesGuard`** and `@Roles()`.
-- **Exception filter** `AllExceptionsFilter`, **interceptor** `LoggingInterceptor`, **middleware** `RequestIdMiddleware`.
-- **Real-time:** Server-Sent Events with `@Sse()`.
+| Building block | Where it is |
+| --- | --- |
+| Modules | `AppModule`, `AuthModule`, `RequestsModule`, `HealthModule` |
+| Dynamic module | `UsersClientModule.register({ timeoutMs })` |
+| Controllers | `AuthController`, `RequestsController`, `HealthController` |
+| Providers and dependency injection | `AuthService`, `RequestsService`, `AlertsService` (RxJS `Subject` behind the stream), `UsersClient` (HTTP calls to users-service with `@nestjs/axios`) |
+| Custom provider (token + factory) | `passwordHasherProvider` in `common/password-hasher.ts` |
+| DTOs and validation pipe | `class-validator` rules in `dto/`, global `ValidationPipe` in `setup-app.ts` |
+| Custom pipe | `ParseObjectIdPipe` |
+| Guards | `JwtAuthGuard`, `JwtQueryAuthGuard` (token in the query, only for the stream), `RolesGuard`, `ThrottlerGuard` |
+| Custom decorators | `@Roles()` and `@CurrentUser()` |
+| Exception filter, interceptor, middleware | `AllExceptionsFilter`, `LoggingInterceptor`, `RequestIdMiddleware` |
+| Lifecycle hooks | `AlertsService.onModuleDestroy` (closes every open live stream on shutdown), `HealthService` bootstrap and shutdown hooks |
+| Real-time | Server-Sent Events with `@Sse()` |
+| Rate limiting | `@nestjs/throttler`: 120 requests a minute per address, 10 for login and sign-up |
+| API documentation | `@nestjs/swagger` at `/docs` |
 
 ## Tests
 
@@ -53,5 +67,6 @@ The stream takes the token in the URL because the browser's `EventSource` cannot
 npm run test:e2e
 ```
 
-Nine HTTP tests cover sign-up, approval, login, the roles rules, a failing users-service and the live stream.
+Fifteen HTTP tests cover sign-up, approval, login, the roles rules, a failing users-service, the live stream,
+the dynamic module, the shutdown hook, the health check and the rate limits.
 They use a stand-in for users-service and an in-memory stand-in for the database.

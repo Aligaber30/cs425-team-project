@@ -36,17 +36,27 @@ Routes for other services only. They need the header `x-internal-key` (the value
 | `POST /internal/users/verify` | check an email and password, used by auth-service at login |
 | `GET /internal/users/exists?email=` | does an account with this email exist |
 
+Also: `GET /health` (service and database status, used by the hosting platform) and `GET /docs` (interactive Swagger page where every route can be tried).
+
 ## NestJS building blocks used (for the project documentation)
 
-- **Modules:** `AppModule`, `UsersModule`. **Controllers:** `UsersController`, `InternalUsersController`. **Providers:** `UsersService`.
-- **DTOs and validation pipe:** `class-validator` rules in `users/dto`, a global `ValidationPipe` (`setup-app.ts`).
-- **Custom pipe:** `ParseObjectIdPipe` (bad id gives a 400, not a crash).
-- **Guards:** `JwtAuthGuard` (valid token), `RolesGuard` with the `@Roles()` decorator, `InternalKeyGuard` (service-to-service secret).
-- **Custom decorator:** `@Roles('admin')`.
-- **Exception filter:** `AllExceptionsFilter` (one error shape: `statusCode`, `message`, `path`, `timestamp`).
-- **Interceptor:** `LoggingInterceptor` (method, path, status and time of each request).
-- **Middleware:** `RequestIdMiddleware` (adds an `x-request-id` header).
-- **Configuration:** `@nestjs/config`. **Database:** `@nestjs/mongoose`.
+| Building block | Where it is |
+| --- | --- |
+| Modules | `AppModule`, `UsersModule`, `HealthModule` |
+| Controllers | `UsersController`, `InternalUsersController`, `HealthController` |
+| Providers and dependency injection | `UsersService`, `HealthService` |
+| Custom provider (token + factory) | `passwordHasherProvider` in `common/password-hasher.ts`: services ask for `PASSWORD_HASHER`, the bcrypt cost comes from `BCRYPT_ROUNDS` |
+| DTOs and validation pipe | `class-validator` rules in `users/dto`, global `ValidationPipe` in `setup-app.ts` |
+| Custom pipe | `ParseObjectIdPipe` (a bad id gives 400, not a crash) |
+| Guards | `JwtAuthGuard` (valid token), `RolesGuard` (role check), `InternalKeyGuard` (service-to-service secret), `ThrottlerGuard` (rate limit) |
+| Custom decorators | `@Roles('admin')` (route metadata) and `@CurrentUser()` (parameter decorator: the logged-in user inside a handler) |
+| Exception filter | `AllExceptionsFilter` (one error shape: `statusCode`, `message`, `path`, `timestamp`) |
+| Interceptor | `LoggingInterceptor` (method, path, status and time of each request) |
+| Middleware | `RequestIdMiddleware` (adds an `x-request-id` header) |
+| Lifecycle hooks | `HealthService`: `onApplicationBootstrap` and `onApplicationShutdown` (`app.enableShutdownHooks()` in `main.ts`) |
+| Rate limiting | `@nestjs/throttler`: 120 requests a minute per address, internal routes and `/health` skipped |
+| API documentation | `@nestjs/swagger` at `/docs` (set up in `swagger.ts`, `@ApiTags`, `@ApiBearerAuth`) |
+| Configuration and database | `@nestjs/config`, `@nestjs/mongoose` |
 
 ## Tests
 
@@ -54,5 +64,5 @@ Routes for other services only. They need the header `x-internal-key` (the value
 npm run test:e2e
 ```
 
-Nine HTTP tests run the real controllers, guards and pipes against an in-memory stand-in for the database,
-so they need no MongoDB.
+Twelve HTTP tests run the real controllers, guards and pipes against an in-memory stand-in for the database,
+so they need no MongoDB. They also cover `@CurrentUser()`, the health check and the rate limit.

@@ -10,10 +10,11 @@ import {
   Patch,
   Post,
   Query,
-  Req,
   UseGuards,
 } from '@nestjs/common';
-import { JwtAuthGuard, type AuthedRequest } from '../common/jwt-auth.guard';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../common/current-user.decorator';
+import { JwtAuthGuard, type AuthUser } from '../common/jwt-auth.guard';
 import { ParseObjectIdPipe } from '../common/parse-object-id.pipe';
 import { Roles, type Role } from '../common/roles.decorator';
 import { RolesGuard } from '../common/roles.guard';
@@ -31,6 +32,8 @@ function checkRole(role?: string): Role | undefined {
 
 // Everything here needs a login. Admins can manage all accounts;
 // parents and teachers can only read and update themselves.
+@ApiTags('users')
+@ApiBearerAuth()
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class UsersController {
@@ -55,15 +58,15 @@ export class UsersController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseObjectIdPipe) id: string, @Req() req: AuthedRequest) {
-    this.onlyAdminOrSelf(req, id);
+  findOne(@Param('id', ParseObjectIdPipe) id: string, @CurrentUser() actor: AuthUser) {
+    this.onlyAdminOrSelf(actor, id);
     return this.users.findById(id);
   }
 
   @Patch(':id')
-  update(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: UpdateUserDto, @Req() req: AuthedRequest) {
-    this.onlyAdminOrSelf(req, id);
-    return this.users.update(id, dto, req.user!);
+  update(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: UpdateUserDto, @CurrentUser() actor: AuthUser) {
+    this.onlyAdminOrSelf(actor, id);
+    return this.users.update(id, dto, actor);
   }
 
   @Delete(':id')
@@ -73,8 +76,7 @@ export class UsersController {
     await this.users.remove(id);
   }
 
-  private onlyAdminOrSelf(req: AuthedRequest, id: string) {
-    const user = req.user!;
+  private onlyAdminOrSelf(user: AuthUser, id: string) {
     if (user.role !== 'admin' && user.sub !== id) {
       throw new ForbiddenException('You can only see or change your own account');
     }

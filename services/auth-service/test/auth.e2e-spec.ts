@@ -6,6 +6,7 @@ import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcryptjs';
 import http from 'node:http';
 import request from 'supertest';
+import { passwordHasherProvider } from '../src/common/password-hasher';
 import { AuthController } from '../src/auth/auth.controller';
 import { AuthService } from '../src/auth/auth.service';
 import { AlertsService } from '../src/requests/alerts.service';
@@ -54,7 +55,7 @@ describe('auth-service (HTTP, fake users-service and in-memory database)', () =>
     fakeUsers = new FakeUsersClient();
     const moduleRef = await Test.createTestingModule({
       imports: [
-        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [() => ({ JWT_SECRET: 'test-secret' })] }),
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [() => ({ JWT_SECRET: 'test-secret', BCRYPT_ROUNDS: 4 })] }),
         JwtModule.register({ global: true, secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
       ],
       controllers: [AuthController, RequestsController],
@@ -62,6 +63,7 @@ describe('auth-service (HTTP, fake users-service and in-memory database)', () =>
         AuthService,
         RequestsService,
         AlertsService,
+        passwordHasherProvider,
         { provide: UsersClient, useValue: fakeUsers },
         { provide: getModelToken(RegistrationRequest.name), useValue: new InMemoryModel([], { status: 'pending', classroom: '', reviewedAt: null, reviewedBy: null }) },
       ],

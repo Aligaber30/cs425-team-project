@@ -2,12 +2,13 @@ import {
   BadRequestException,
   ConflictException,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import * as bcrypt from 'bcryptjs';
 import { Model } from 'mongoose';
+import { PASSWORD_HASHER, type PasswordHasher } from '../common/password-hasher';
 import { UsersClient } from '../users-client/users-client.service';
 import { AlertsService } from './alerts.service';
 import type { ApproveRequestDto } from './dto/approve-request.dto';
@@ -24,6 +25,7 @@ export class RequestsService {
     @InjectModel(RegistrationRequest.name) private readonly model: Model<RegistrationRequestDocument>,
     private readonly users: UsersClient,
     private readonly alerts: AlertsService,
+    @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
   ) {}
 
   async register(dto: RegisterDto): Promise<RegistrationRequestDocument> {
@@ -38,7 +40,7 @@ export class RequestsService {
       name: dto.name,
       email,
       role: dto.role,
-      passwordHash: await bcrypt.hash(dto.password, 10),
+      passwordHash: await this.hasher.hash(dto.password),
     });
     this.alerts.emit({ type: 'request.created', request: request.toJSON() as unknown as Record<string, unknown> });
     return request;

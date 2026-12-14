@@ -33,19 +33,28 @@ The token goes in the URL because the browser's `EventSource` cannot set headers
 | --- | --- | --- |
 | `/login`, `/signup` | CSR | forms, errors shown next to the field |
 | `/admin/users` | CSR | list, filter by role, add, two-step delete |
-| `/admin/requests` | SSR shell (`force-dynamic`) with a client part | live alerts, approve, reject, delete |
+| `/admin/requests` | SSR (`force-dynamic`) | the server reads the login cookie, loads the waiting requests from auth-service with the admin's token, and sends the page with the table already filled in. The browser then keeps it live through the alert stream |
+
+### How SSR sees who is logged in
+
+The login token lives in `localStorage` (for browser pages) and also in an HTTP-only cookie `wws_token`.
+`POST /api/session` sets it after login, `DELETE /api/session` removes it on log out (`src/app/api/session/route.js`).
+A server page uses `getServerSession()` and `serverFetch()` from `src/lib/server.js`. The cookie cannot be read by
+JavaScript in the browser, is `SameSite=Lax`, lasts as long as the token, and is `Secure` in production.
+The server only decodes the token to choose what to show or where to redirect. auth-service checks the
+signature on every call, so a forged cookie gets a 401 and a redirect to `/login`, never any data.
 
 SSG and ISR pages still to add for my part are listed in `frontend/LAYOUT.md`.
-Private data loads in the browser, because the login token is kept in `localStorage`, which the server cannot read.
-Server-side rendering of private data would need the token in a cookie. That is an open team decision.
 
 ## NestJS building blocks
 
-Modules, controllers, providers, DTOs with the validation pipe, a custom pipe (`ParseObjectIdPipe`), guards
-(`JwtAuthGuard`, `JwtQueryAuthGuard`, `RolesGuard`, `InternalKeyGuard`), a custom decorator (`@Roles`), an exception
-filter, an interceptor, middleware and `@Sse()`. The list with file names is in each service's README.
+Modules (including a dynamic module), controllers, providers and dependency injection, a custom provider
+(`PASSWORD_HASHER`), DTOs with the validation pipe, a custom pipe (`ParseObjectIdPipe`), guards (`JwtAuthGuard`,
+`JwtQueryAuthGuard`, `RolesGuard`, `InternalKeyGuard`, `ThrottlerGuard`), custom decorators (`@Roles`, `@CurrentUser`),
+an exception filter, an interceptor, middleware, lifecycle hooks, rate limiting, `@Sse()`, a health check and Swagger
+documentation at `/docs`. The table with file names is in each service's README.
 
 ## Testing
 
-`npm run test:e2e` in each service (nine tests each). They use an in-memory stand-in for MongoDB, so they run without a database.
+`npm run test:e2e` in each service (12 tests in users-service, 15 in auth-service). They use an in-memory stand-in for MongoDB, so they run without a database.
 The code has not yet been run against a real Atlas cluster. Do that first after following the database steps.

@@ -5,7 +5,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 
 @Module({
-  imports: [RequestsModule, UsersClientModule],
+  imports: [RequestsModule, UsersClientModule.register()],
   controllers: [AuthController],
   providers: [AuthService],
 })

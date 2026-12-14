@@ -8,13 +8,15 @@ import {
   Param,
   Patch,
   Query,
-  Req,
   Sse,
   MessageEvent,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { Observable } from 'rxjs';
-import { JwtAuthGuard, type AuthedRequest } from '../common/jwt-auth.guard';
+import { CurrentUser } from '../common/current-user.decorator';
+import { JwtAuthGuard, type AuthUser } from '../common/jwt-auth.guard';
 import { JwtQueryAuthGuard } from '../common/jwt-query-auth.guard';
 import { ParseObjectIdPipe } from '../common/parse-object-id.pipe';
 import { Roles } from '../common/roles.decorator';
@@ -27,6 +29,8 @@ import type { RequestStatus } from './schemas/registration-request.schema';
 const STATUSES: RequestStatus[] = ['pending', 'approved', 'rejected'];
 
 // Admin screen for sign-up requests.
+@ApiTags('sign-up requests (admin)')
+@ApiBearerAuth()
 @Controller('auth/requests')
 export class RequestsController {
   constructor(
@@ -47,6 +51,7 @@ export class RequestsController {
   // Live alert: the admin page opens this with EventSource and gets an event for every new request.
   // GET /auth/requests/stream?token=<jwt>
   @Sse('stream')
+  @SkipThrottle() // one long-lived connection, not a flood
   @UseGuards(JwtQueryAuthGuard, RolesGuard)
   @Roles('admin')
   stream(): Observable<MessageEvent> {
@@ -56,15 +61,15 @@ export class RequestsController {
   @Patch(':id/approve')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  approve(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: ApproveRequestDto, @Req() req: AuthedRequest) {
-    return this.requests.approve(id, dto, req.user!.sub);
+  approve(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: ApproveRequestDto, @CurrentUser('sub') adminId: string) {
+    return this.requests.approve(id, dto, adminId);
   }
 
   @Patch(':id/reject')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  reject(@Param('id', ParseObjectIdPipe) id: string, @Req() req: AuthedRequest) {
-    return this.requests.reject(id, req.user!.sub);
+  reject(@Param('id', ParseObjectIdPipe) id: string, @CurrentUser('sub') adminId: string) {
+    return this.requests.reject(id, adminId);
   }
 
   @Delete(':id')
