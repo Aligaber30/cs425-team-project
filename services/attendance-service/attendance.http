@@ -2,12 +2,18 @@
 ### Start children-service (port 4003) and this service (npm run start:dev), then click
 ### "Send Request" above a request.
 ### 1. Log in through auth-service and paste the token into @token below.
-###    The scan passes it on to children-service, which only answers logged-in users.
+###    Use a teacher or admin token (only an admin may delete).
 ### 2. After "Create a record", copy its _id into @recordId below.
 
 @baseUrl = http://localhost:4004
 @token = paste-a-login-token-here
 @recordId = paste-an-_id-here
+
+### Health check (no login needed)
+GET {{baseUrl}}/health
+
+### No token (expect 401)
+GET {{baseUrl}}/attendance
 
 ### Scan a QR code: 1st = check-in, 2nd = check-out, 3rd = already complete
 POST {{baseUrl}}/attendance/scan
@@ -36,6 +42,7 @@ Content-Type: application/json
 
 ### Create a record by hand (mark a child absent)
 POST {{baseUrl}}/attendance
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -46,6 +53,7 @@ Content-Type: application/json
 
 ### Create with a bad status (expect 400)
 POST {{baseUrl}}/attendance
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -56,12 +64,19 @@ Content-Type: application/json
 
 ### All records, newest first
 GET {{baseUrl}}/attendance
+Authorization: Bearer {{token}}
+
+### One day's records (e.g. today's scans)
+GET {{baseUrl}}/attendance?date=2026-12-14
+Authorization: Bearer {{token}}
 
 ### Records of one child
 GET {{baseUrl}}/attendance/child/test-child-1
+Authorization: Bearer {{token}}
 
 ### Update a record
 PATCH {{baseUrl}}/attendance/{{recordId}}
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -71,9 +86,11 @@ Content-Type: application/json
 
 ### Badly formed id (expect 400 "Invalid id: abc")
 PATCH {{baseUrl}}/attendance/abc
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {}
 
-### Delete a record
+### Delete a record (admin only)
 DELETE {{baseUrl}}/attendance/{{recordId}}
+Authorization: Bearer {{token}}
