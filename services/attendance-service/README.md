@@ -73,7 +73,7 @@ then applies the old app's rules to **today's** record:
 | 403 | the role may not call the route, or a parent asks for someone else's child |
 | 404 | no record with that id, no child with that QR code |
 | 502 | children-service answered with an unexpected error |
-| 503 | children-service did not answer within 5 seconds; or `/health`: MongoDB is down |
+| 503 | children-service did not answer in time (`CHILDREN_SERVICE_TIMEOUT_MS`); or `/health`: MongoDB is down |
 
 **A record**
 
@@ -107,6 +107,7 @@ Copy `.env.example` to `.env` and fill in real values. `.env` is never committed
 | `PORT` | port to listen on (default `4004`) |
 | `MONGO_URI` | MongoDB Atlas connection string for this service's own database |
 | `CHILDREN_SERVICE_URL` | where children-service runs, e.g. `http://localhost:4003` |
+| `CHILDREN_SERVICE_TIMEOUT_MS` | optional, how long a scan waits for children-service (default `5000`; use `60000` on Render's free plan, where a sleeping service takes up to a minute to wake) |
 | `JWT_SECRET` | must be exactly the same secret as auth-service's `JWT_SECRET`; the service will not start without it |
 | `FRONTEND_ORIGIN` | websites allowed to call this service from a browser (HTTP and the live feed), comma separated (default `http://localhost:3000`) |
 | `TZ` | optional, e.g. `Africa/Cairo`, so "today" matches the nursery's day |
