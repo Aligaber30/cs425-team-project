@@ -1,126 +1,144 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# children-service
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Stores the nursery's children: name, age, class, parent and the QR code each child carries.
+It replaces the old Express files `models/child.js`, `controllers/child.js` and `routers/child.js`.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+- **Owner:** Hala Mohamed (Member 2)
+- **Port:** 4003
+- **Stack:** NestJS 12 (ES modules), Mongoose 9, MongoDB Atlas (its own database, `children-service`)
+- **Called by:** the frontend pages `admin/children` and `parent/children`, and attendance-service when a QR code is scanned
 
-## Description
+## Routes and who may call them
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Every `/children` route needs a login token from auth-service in the header
+`Authorization: Bearer <token>`. The token holds `{ sub, role, name }`, where `sub` is the user's id.
 
-## Project setup
+| Method and path | What it does | admin | teacher | parent |
+| --- | --- | --- | --- | --- |
+| `POST /children` | create a child | yes | no | no |
+| `GET /children` | list all children | yes | yes | no |
+| `GET /children/:id` | one child by database id | yes | yes | own child only |
+| `GET /children/code/:code` | one child by QR code | yes | yes | own child only |
+| `GET /children/classroom/:classroom` | children of one class | yes | yes | no |
+| `GET /children/parent/:parentId` | children of one parent | yes | yes | only when `parentId` is their own id |
+| `PATCH /children/:id` | update a child | yes | no | no |
+| `DELETE /children/:id` | delete a child | yes | no | no |
+| `GET /health` | `{ "status": "ok" }` when MongoDB answers | open, no login | | |
+| `GET /` | `Hello World!` | open, no login | | |
 
-```bash
-$ npm install
+"Own child" means the child's `parentId` equals the `sub` in the parent's token.
+
+**Answers**
+
+- Lists are plain arrays (`[]` when nothing matches); single routes return the child object.
+- Every error has the same shape: `{ "statusCode": 404, "message": "Child not found" }`.
+
+| Status | When |
+| --- | --- |
+| 400 | invalid body (messages joined with `; `) or a malformed id such as `/children/abc` |
+| 401 | no token, a token signed with another secret, or an expired token |
+| 403 | the role may not call the route, or a parent asks for someone else's child |
+| 404 | no child with that id or code |
+| 409 | a child with that `code` already exists |
+| 503 | `/health` only: MongoDB is not connected or did not answer within 2 seconds |
+
+**A child**
+
+```json
+{
+  "_id": "665f1c2e9b1e8a0012345678",
+  "code": "WWS-0001",
+  "name": "Mariam",
+  "age": 4,
+  "parentId": "665f00000000000000000001",
+  "classroom": "Butterflies",
+  "photoUrl": "",
+  "createdAt": "2026-12-14T10:00:00.000Z",
+  "updatedAt": "2026-12-14T10:00:00.000Z"
+}
 ```
 
-## Compile and run the project
+`code`, `name`, `age` (whole number 1 to 6), `parentId` and `classroom` are required to create a child;
+`photoUrl` is optional. `PATCH` accepts any of these fields. `code` is unique.
+
+## Environment variables
+
+Copy `.env.example` to `.env` and fill in real values. `.env` is never committed.
+
+| Name | What it is |
+| --- | --- |
+| `PORT` | port to listen on (default `4003`) |
+| `MONGO_URI` | MongoDB Atlas connection string for this service's own database |
+| `FRONTEND_ORIGIN` | websites allowed to call this service from a browser, comma separated (default `http://localhost:3000`) |
+| `JWT_SECRET` | must be exactly the same secret as auth-service's `JWT_SECRET`; the service will not start without it |
+
+## Run it
+
+From the repository root:
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+cd services/children-service
+npm install
+cp .env.example .env        # Windows PowerShell: copy .env.example .env
+# edit .env: MONGO_URI, JWT_SECRET (and FRONTEND_ORIGIN when deployed)
+npm run start:dev           # http://localhost:4003, restarts on every save
 ```
 
-## Run tests
+Production build:
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm run build
+npm run start:prod          # runs dist/main.js
 ```
 
-## Deployment
+Check it is up: open `http://localhost:4003/health`, which should show `{"status":"ok"}`.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+To try the routes by hand, `children.http` has ready-made requests for the VS Code
+REST Client extension. Add a header `Authorization: Bearer <token>` with a token from auth-service's login.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Tests
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npm test             # unit tests (Vitest)
+npm run test:e2e     # end-to-end tests over HTTP
+npm run lint         # oxlint
+npm run build        # TypeScript compile
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+The end-to-end tests use an in-memory fake database and a test-only JWT secret
+(`test/helpers/create-test-app.ts`), so they need no `.env`, no MongoDB and no auth-service.
 
-## Observability
+## How a request is handled
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-This project is already instrumented. To connect it, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
+```
+Request
+  -> RequestIdMiddleware   adds X-Request-Id (reuses the caller's when it is safe)
+  -> JwtAuthGuard          checks the login token, saves { sub, role, name } on the request
+  -> RolesGuard            checks @Roles(...) for the route
+  -> LoggingInterceptor    starts a timer
+  -> ValidationPipe / ParseObjectIdPipe
+  -> ChildrenController    (parent ownership check) -> ChildrenService -> MongoDB
+  -> LoggingInterceptor    logs "GET /children 200 12ms [request id]"
+Any error -> AllExceptionsFilter -> { statusCode, message }
 ```
 
-It writes the app key and secret into `.env` and makes every `nest start` script (`start`, `start:dev`, `start:debug`) load it. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
+The guards in `src/common/auth/` are copies of the team's shared guards in `services/_shared-auth`.
+The only change is that relative imports end in `.js`, which this ES-module project needs.
 
-Or do it by hand: create an application and an API key at [observe.nestjs.com](https://observe.nestjs.com), and set the pair as `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment the app runs in.
+## Folder layout
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+```
+src/
+  main.ts                    starts the app, CORS from FRONTEND_ORIGIN
+  app.module.ts              config, MongoDB, JWT, modules
+  children/                  controller, service, schema, DTOs, parent ownership rule
+  health/                    GET /health
+  common/
+    auth/                    JwtAuthGuard, RolesGuard, @Roles, @CurrentUser
+    pipes/                   ParseObjectIdPipe
+    filters/                 AllExceptionsFilter
+    interceptors/            LoggingInterceptor
+    middleware/              RequestIdMiddleware
+    cors.ts                  FRONTEND_ORIGIN parsing
+test/                        end-to-end tests and their fakes
+```
