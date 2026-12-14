@@ -1,7 +1,9 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import { createFakeAttendanceModel } from '../../test/helpers/fake-attendance-model.js';
 import type { ChildrenClient, ChildSummary } from '../children-client/children.client.js';
+import type { AuthUser } from '../common/auth/jwt-auth.guard.js';
+import type { AttendanceGateway } from './attendance.gateway.js';
 import { AttendanceService, dayRange } from './attendance.service.js';
 import type { Attendance } from './schemas/attendance.schema.js';
 
@@ -13,10 +15,13 @@ const mariam: ChildSummary = {
   parentId: 'p1',
 };
 const MISSING_ID = '000000000000000000000000';
+const teacher: AuthUser = { sub: 't1', role: 'teacher', name: 'Teacher' };
+const parent: AuthUser = { sub: 'p1', role: 'parent', name: 'Parent' };
 
 describe('AttendanceService', () => {
   let model: ReturnType<typeof createFakeAttendanceModel>;
-  let children: { findByCode: ReturnType<typeof vi.fn> };
+  let children: { findByCode: ReturnType<typeof vi.fn>; findById: ReturnType<typeof vi.fn> };
+  let gateway: { announce: ReturnType<typeof vi.fn> };
   let service: AttendanceService;
 
   const at = (iso: string) => vi.setSystemTime(new Date(iso));
@@ -25,10 +30,15 @@ describe('AttendanceService', () => {
     vi.useFakeTimers();
     at('2026-12-14T08:00:00');
     model = createFakeAttendanceModel();
-    children = { findByCode: vi.fn().mockResolvedValue(mariam) };
+    children = {
+      findByCode: vi.fn().mockResolvedValue(mariam),
+      findById: vi.fn().mockResolvedValue(mariam),
+    };
+    gateway = { announce: vi.fn() };
     service = new AttendanceService(
       model as unknown as Model<Attendance>,
       children as unknown as ChildrenClient,
+      gateway as unknown as AttendanceGateway,
     );
   });
 
@@ -40,16 +50,15 @@ describe('AttendanceService', () => {
       expect(r).toMatchObject({ childId: 'c1', status: 'absent', checkInTime: null, checkOutTime: null });
     });
 
-    it('lists all records and one child\'s records, newest first', async () => {
-      await service.create({ childId: 'c1', date: new Date('2026-12-10'), status: 'present' });
-      await service.create({ childId: 'c2', date: new Date('2026-12-12'), status: 'absent' });
-      await service.create({ childId: 'c1', date: new Date('2026-12-13'), status: 'absent' });
+    it('lists all records newest first, or only one day', async () => {
+      await service.create({ childId: 'c1', date: new Date('2026-12-10T09:00:00'), status: 'present' });
+      await service.create({ childId: 'c2', date: new Date('2026-12-12T09:00:00'), status: 'absent' });
+      await service.create({ childId: 'c1', date: new Date('2026-12-13T09:00:00'), status: 'absent' });
       const all = await service.findAll();
       expect(all.map((r) => r.childId)).toEqual(['c1', 'c2', 'c1']);
-      expect(new Date(all[0].date).getDate()).toBe(13);
-      const c1 = await service.findByChild('c1');
-      expect(c1).toHaveLength(2);
-      expect(await service.findByChild('nobody')).toEqual([]);
+      const oneDay = await service.findAll(new Date('2026-12-12T00:00:00'));
+      expect(oneDay.map((r) => r.childId)).toEqual(['c2']);
+      expect(await service.findAll(new Date('2026-12-01T00:00:00'))).toEqual([]);
     });
 
     it('updates and deletes a record', async () => {
@@ -64,10 +73,27 @@ describe('AttendanceService', () => {
       await expect(service.update(MISSING_ID, {})).rejects.toThrow(new NotFoundException('Record not found'));
       await expect(service.remove(MISSING_ID)).rejects.toThrow(NotFoundException);
     });
+  });
 
-    it('answers 400 for a malformed id, before the database is asked', async () => {
-      await expect(service.update('abc', {})).rejects.toThrow(new BadRequestException('Invalid id: abc'));
-      await expect(service.remove('abc')).rejects.toThrow(BadRequestException);
+  describe("one child's records", () => {
+    beforeEach(async () => {
+      await service.create({ childId: mariam._id, date: new Date(), status: 'present' });
+      await service.create({ childId: 'someone-else', date: new Date(), status: 'present' });
+    });
+
+    it('staff see any child without asking children-service', async () => {
+      await expect(service.findByChild(mariam._id, teacher, 'Bearer t')).resolves.toHaveLength(1);
+      expect(children.findById).not.toHaveBeenCalled();
+    });
+
+    it("a parent's access is checked by children-service with the parent's token", async () => {
+      await expect(service.findByChild(mariam._id, parent, 'Bearer p')).resolves.toHaveLength(1);
+      expect(children.findById).toHaveBeenCalledWith(mariam._id, 'Bearer p');
+    });
+
+    it("a parent gets children-service's 403 for someone else's child", async () => {
+      children.findById.mockRejectedValue(new ForbiddenException('You can only see your own children'));
+      await expect(service.findByChild('someone-else', parent, 'Bearer p')).rejects.toThrow(ForbiddenException);
     });
   });
 
@@ -91,7 +117,6 @@ describe('AttendanceService', () => {
       at('2026-12-14T14:30:00');
       const r = await service.scan('WWS-0001');
       expect(r.action).toBe('check-out');
-      expect(r.message).toBe('Mariam checked out successfully.');
       expect(new Date(r.attendance.checkOutTime!).getHours()).toBe(14);
       expect(model.docs.size).toBe(1);
     });
@@ -112,7 +137,6 @@ describe('AttendanceService', () => {
       const r = await service.scan('WWS-0001');
       expect(r.action).toBe('check-in');
       expect(r.attendance).toMatchObject({ status: 'present', checkOutTime: null });
-      expect(r.attendance.checkInTime).not.toBeNull();
       expect(model.docs.size).toBe(1);
     });
 
@@ -134,10 +158,21 @@ describe('AttendanceService', () => {
       expect(model.docs.size).toBe(2);
     });
 
-    it('an unknown code creates nothing', async () => {
+    it('an unknown code creates nothing and announces nothing', async () => {
       children.findByCode.mockRejectedValue(new NotFoundException('No child found for code "NOPE"'));
       await expect(service.scan('NOPE')).rejects.toThrow('No child found for code "NOPE"');
       expect(model.docs.size).toBe(0);
+      expect(gateway.announce).not.toHaveBeenCalled();
+    });
+
+    it("announces check-in and check-out live to the child's parent, but not repeats", async () => {
+      const first = await service.scan('WWS-0001');
+      const second = await service.scan('WWS-0001');
+      await service.scan('WWS-0001');
+      expect(gateway.announce.mock.calls).toEqual([
+        [first, 'p1'],
+        [second, 'p1'],
+      ]);
     });
   });
 

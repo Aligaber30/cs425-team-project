@@ -1,7 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { ChildrenClient, type ChildSummary } from '../children-client/children.client.js';
+import type { AuthUser } from '../common/auth/jwt-auth.guard.js';
+import { AttendanceGateway } from './attendance.gateway.js';
 import { CreateAttendanceDto } from './dto/create-attendance.dto.js';
 import { UpdateAttendanceDto } from './dto/update-attendance.dto.js';
 import { Attendance } from './schemas/attendance.schema.js';
@@ -16,7 +18,6 @@ export interface ScanResult {
 }
 
 const RECORD_NOT_FOUND = 'Record not found';
-const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
 // "Today" runs from 00:00:00.000 to 23:59:59.999 in the server's time zone
 // (set TZ=Africa/Cairo on the hosting platform so the day matches the nursery's).
@@ -33,23 +34,31 @@ export class AttendanceService {
   constructor(
     @InjectModel(Attendance.name) private readonly attendanceModel: Model<Attendance>,
     private readonly children: ChildrenClient,
+    private readonly gateway: AttendanceGateway,
   ) {}
 
   create(dto: CreateAttendanceDto) {
     return this.attendanceModel.create(dto);
   }
 
-  // Newest first.
-  findAll() {
-    return this.attendanceModel.find().sort({ date: -1 }).exec();
+  // Newest first. With a day, only that day's records (e.g. today's scans).
+  findAll(day?: Date) {
+    const filter = day ? { date: { $gte: dayRange(day).start, $lte: dayRange(day).end } } : {};
+    return this.attendanceModel.find(filter).sort({ date: -1 }).exec();
   }
 
-  findByChild(childId: string) {
+  // A parent may only see their own child's records. attendance-service does not
+  // know who a child's parent is, so it asks children-service with the parent's
+  // own token: children-service answers 403 for someone else's child, 404 for an
+  // unknown one, and that answer is passed back.
+  async findByChild(childId: string, user?: AuthUser, authorization?: string) {
+    if (user?.role === 'parent') {
+      await this.children.findById(childId, authorization);
+    }
     return this.attendanceModel.find({ childId }).sort({ date: -1 }).exec();
   }
 
   async update(id: string, dto: UpdateAttendanceDto) {
-    assertObjectId(id);
     const record = await this.attendanceModel
       .findByIdAndUpdate(id, dto, { returnDocument: 'after', runValidators: true })
       .exec();
@@ -58,7 +67,6 @@ export class AttendanceService {
   }
 
   async remove(id: string) {
-    assertObjectId(id);
     const record = await this.attendanceModel.findByIdAndDelete(id).exec();
     if (!record) throw new NotFoundException(RECORD_NOT_FOUND);
     return record;
@@ -70,8 +78,17 @@ export class AttendanceService {
   //   record with no check-in time   -> checked in now
   //   checked in, not checked out    -> checked out now
   //   checked in and out             -> nothing changes ("already-complete")
+  // Every check-in and check-out is also sent live to staff and the child's parent.
   async scan(code: string, authorization?: string): Promise<ScanResult> {
     const found = await this.children.findByCode(code, authorization);
+    const result = await this.applyScan(found);
+    if (result.action !== 'already-complete') {
+      this.gateway.announce(result, found.parentId);
+    }
+    return result;
+  }
+
+  private async applyScan(found: ChildSummary): Promise<ScanResult> {
     const child = { _id: found._id, code: found.code, name: found.name, classroom: found.classroom };
     const now = new Date();
     const { start, end } = dayRange(now);
@@ -121,8 +138,4 @@ export class AttendanceService {
     if (!updated) throw new NotFoundException(RECORD_NOT_FOUND);
     return updated;
   }
-}
-
-function assertObjectId(id: string): void {
-  if (!OBJECT_ID.test(id)) throw new BadRequestException(`Invalid id: ${id}`);
 }

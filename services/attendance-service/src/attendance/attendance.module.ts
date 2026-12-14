@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ChildrenClient } from '../children-client/children.client.js';
 import { AttendanceController } from './attendance.controller.js';
+import { AttendanceGateway } from './attendance.gateway.js';
 import { AttendanceService } from './attendance.service.js';
 import { Attendance, AttendanceSchema } from './schemas/attendance.schema.js';
 
@@ -20,6 +21,6 @@ import { Attendance, AttendanceSchema } from './schemas/attendance.schema.js';
     }),
   ],
   controllers: [AttendanceController],
-  providers: [AttendanceService, ChildrenClient],
+  providers: [AttendanceService, ChildrenClient, AttendanceGateway],
 })
 export class AttendanceModule {}

@@ -1,6 +1,7 @@
 import type { HttpService } from '@nestjs/axios';
 import {
   BadGatewayException,
+  BadRequestException,
   ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
@@ -57,6 +58,19 @@ describe('ChildrenClient', () => {
     await expect(client.findByCode('X')).rejects.toThrow(
       new ForbiddenException('You can only see your own children'),
     );
+  });
+
+  it('findById calls GET /children/:id and maps 404 to "Child not found"', async () => {
+    let { http, client } = clientWith(of({ data: child }));
+    await expect(client.findById('c1', 'Bearer p')).resolves.toEqual(child);
+    expect(http.get).toHaveBeenCalledWith('/children/c1', { headers: { Authorization: 'Bearer p' } });
+    ({ client } = clientWith(throwError(() => answered(404))));
+    await expect(client.findById('c1')).rejects.toThrow(new NotFoundException('Child not found'));
+  });
+
+  it("400 passes children-service's message through", async () => {
+    const { client } = clientWith(throwError(() => answered(400, { message: 'Invalid id: abc' })));
+    await expect(client.findById('abc')).rejects.toThrow(new BadRequestException('Invalid id: abc'));
   });
 
   it('a 500 from children-service -> 502', async () => {

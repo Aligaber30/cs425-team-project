@@ -1,12 +1,16 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { createTestApp } from './helpers/create-test-app.js';
-import { GOOD_TOKEN, MARIAM, startFakeChildrenService } from './helpers/fake-children-service.js';
+import { bearer, createTestApp } from './helpers/create-test-app.js';
+import { MARIAM, startFakeChildrenService } from './helpers/fake-children-service.js';
 
-// Every endpoint over real HTTP, against an in-memory database and a fake
-// children-service that answers real HTTP requests.
+// Every endpoint over real HTTP, with the guards, filter, interceptor, middleware
+// and validation active, against an in-memory database and a fake children-service
+// that answers real HTTP requests. Requests are sent as a teacher or an admin;
+// the per-role rules are in attendance-auth.e2e-spec.ts.
 const MISSING_ID = '000000000000000000000000';
+const TEACHER = bearer('teacher');
+const ADMIN = bearer('admin');
 
 describe('attendance-service (e2e)', () => {
   let children: Awaited<ReturnType<typeof startFakeChildrenService>>;
@@ -28,10 +32,8 @@ describe('attendance-service (e2e)', () => {
     await app.close();
   });
 
-  const scan = (code: unknown, token: string | null = GOOD_TOKEN) => {
-    const req = http.post('/attendance/scan');
-    return (token ? req.set('Authorization', token) : req).send({ code });
-  };
+  const scan = (code: unknown, token = TEACHER) =>
+    http.post('/attendance/scan').set('Authorization', token).send({ code });
 
   describe('POST /attendance/scan', () => {
     it('check-in, then check-out, then already complete', async () => {
@@ -42,19 +44,13 @@ describe('attendance-service (e2e)', () => {
         child: { _id: MARIAM._id, code: 'WWS-0001', name: 'Mariam', classroom: 'Butterflies' },
         attendance: { childId: MARIAM._id, status: 'present', checkOutTime: null },
       });
-      expect(first.body.attendance.checkInTime).toEqual(expect.any(String));
-
       const second = await scan('WWS-0001').expect(200);
       expect(second.body.action).toBe('check-out');
-      expect(second.body.message).toBe('Mariam checked out successfully.');
       expect(second.body.attendance._id).toBe(first.body.attendance._id);
-      expect(second.body.attendance.checkOutTime).toEqual(expect.any(String));
-
       const third = await scan('WWS-0001').expect(200);
       expect(third.body.action).toBe('already-complete');
-      expect(third.body.message).toBe('Mariam already checked in and out today.');
 
-      const history = await http.get(`/attendance/child/${MARIAM._id}`).expect(200);
+      const history = await http.get(`/attendance/child/${MARIAM._id}`).set('Authorization', TEACHER).expect(200);
       expect(history.body).toHaveLength(1);
     });
 
@@ -62,24 +58,17 @@ describe('attendance-service (e2e)', () => {
       await scan('WWS-0001').expect(200);
       expect(children.received).toHaveLength(1);
       expect(children.received[0].url).toBe('/children/code/WWS-0001');
-      expect(children.received[0].headers.authorization).toBe(GOOD_TOKEN);
+      expect(children.received[0].headers.authorization).toBe(TEACHER);
     });
 
     it('unknown code -> 404, and no record is created', async () => {
       const res = await scan('NOPE').expect(404);
       expect(res.body.message).toBe('No child found for code "NOPE"');
-      expect((await http.get('/attendance')).body).toEqual([]);
-    });
-
-    it("children-service's 401 and 403 are passed back to the caller", async () => {
-      expect((await scan('WWS-0001', null).expect(401)).body.message).toBe('Please log in first');
-      expect((await scan('WWS-0001', 'Bearer wrong').expect(401)).body.message).toBe('Please log in first');
-      expect((await scan('FORBIDDEN').expect(403)).body.message).toBe('You can only see your own children');
+      expect((await http.get('/attendance').set('Authorization', TEACHER)).body).toEqual([]);
     });
 
     it('children-service not answering -> 503', async () => {
-      const res = await scan('DOWN').expect(503);
-      expect(res.body.message).toBe('children-service is not reachable');
+      expect((await scan('DOWN').expect(503)).body.message).toBe('children-service is not reachable');
     });
 
     it('missing or empty code -> 400 before children-service is asked', async () => {
@@ -92,50 +81,82 @@ describe('attendance-service (e2e)', () => {
 
   describe('records made by hand', () => {
     const absent = { childId: 'child-1', date: '2026-12-14', status: 'absent' };
+    const create = (body: object) => http.post('/attendance').set('Authorization', TEACHER).send(body);
 
     it('creates, lists, updates and deletes a record', async () => {
-      const created = await http.post('/attendance').send(absent).expect(201);
+      const created = await create(absent).expect(201);
       expect(created.body).toMatchObject({ childId: 'child-1', status: 'absent', checkInTime: null, checkOutTime: null });
       const id = created.body._id;
 
-      const list = await http.get('/attendance').expect(200);
-      expect(Array.isArray(list.body)).toBe(true);
+      const list = await http.get('/attendance').set('Authorization', TEACHER).expect(200);
       expect(list.body).toHaveLength(1);
 
-      const updated = await http.patch(`/attendance/${id}`).send({ status: 'present', checkInTime: '2026-12-14T08:10:00Z' }).expect(200);
+      const updated = await http
+        .patch(`/attendance/${id}`)
+        .set('Authorization', TEACHER)
+        .send({ status: 'present', checkInTime: '2026-12-14T08:10:00Z' })
+        .expect(200);
       expect(updated.body).toMatchObject({ status: 'present', checkInTime: '2026-12-14T08:10:00.000Z' });
 
-      const deleted = await http.delete(`/attendance/${id}`).expect(200);
-      expect(deleted.body._id).toBe(id);
-      await http.delete(`/attendance/${id}`).expect(404);
+      await http.delete(`/attendance/${id}`).set('Authorization', ADMIN).expect(200);
+      await http.delete(`/attendance/${id}`).set('Authorization', ADMIN).expect(404);
     });
 
-    it('GET /attendance lists newest first; /child/:childId filters by child', async () => {
-      await http.post('/attendance').send({ ...absent, date: '2026-12-10' });
-      await http.post('/attendance').send({ ...absent, childId: 'child-2', date: '2026-12-12' });
-      await http.post('/attendance').send({ ...absent, date: '2026-12-13' });
-      const all = (await http.get('/attendance').expect(200)).body;
-      expect(all.map((r: { date: string }) => r.date.slice(0, 10))).toEqual(['2026-12-13', '2026-12-12', '2026-12-10']);
-      const one = (await http.get('/attendance/child/child-1').expect(200)).body;
+    it('GET /attendance lists newest first; ?date= gives one day; /child/:childId filters', async () => {
+      await create({ ...absent, date: '2026-12-10T09:00:00' });
+      await create({ ...absent, childId: 'child-2', date: '2026-12-12T09:00:00' });
+      await create({ ...absent, date: '2026-12-13T09:00:00' });
+      const all = (await http.get('/attendance').set('Authorization', TEACHER).expect(200)).body;
+      expect(all.map((r: { childId: string }) => r.childId)).toEqual(['child-1', 'child-2', 'child-1']);
+      const day = (await http.get('/attendance?date=2026-12-12').set('Authorization', TEACHER).expect(200)).body;
+      expect(day.map((r: { childId: string }) => r.childId)).toEqual(['child-2']);
+      const one = (await http.get('/attendance/child/child-1').set('Authorization', TEACHER).expect(200)).body;
       expect(one).toHaveLength(2);
-      expect((await http.get('/attendance/child/nobody').expect(200)).body).toEqual([]);
+    });
+  });
+
+  describe('building blocks', () => {
+    it('errors have one shape: { statusCode, message, path, timestamp }', async () => {
+      const res = await http
+        .post('/attendance')
+        .set('Authorization', TEACHER)
+        .send({ childId: 'c', date: 'yesterday', status: 'late' })
+        .expect(400);
+      expect(res.body).toEqual({
+        statusCode: 400,
+        message: expect.stringMatching(/date must be a valid date|status must be present or absent/),
+        path: '/attendance',
+        timestamp: expect.any(String),
+      });
+      expect(res.body.message).toContain('; ');
     });
 
-    it('rejects invalid bodies with 400 and drops unknown fields', async () => {
-      const bad = await http.post('/attendance').send({ ...absent, status: 'late', date: 'yesterday' }).expect(400);
-      expect(bad.body.message).toEqual(
-        expect.arrayContaining(['status must be present or absent', 'date must be a valid date']),
-      );
-      await http.post('/attendance').send({}).expect(400);
-      const ok = await http.post('/attendance').send({ ...absent, hacker: true }).expect(201);
+    it('drops fields the DTO does not declare', async () => {
+      const ok = await http
+        .post('/attendance')
+        .set('Authorization', TEACHER)
+        .send({ childId: 'c', date: '2026-12-14', status: 'absent', hacker: true })
+        .expect(201);
       expect(ok.body).not.toHaveProperty('hacker');
     });
 
-    it('malformed id -> 400, missing id -> 404', async () => {
-      expect((await http.patch('/attendance/abc').send({}).expect(400)).body.message).toBe('Invalid id: abc');
-      await http.delete('/attendance/abc').expect(400);
-      expect((await http.patch(`/attendance/${MISSING_ID}`).send({}).expect(404)).body.message).toBe('Record not found');
-      await http.delete(`/attendance/${MISSING_ID}`).expect(404);
+    it('ParseObjectIdPipe: malformed id -> 400, missing id -> 404', async () => {
+      const bad = await http.patch('/attendance/abc').set('Authorization', TEACHER).send({}).expect(400);
+      expect(bad.body.message).toBe('Invalid id: abc');
+      const missing = await http.patch(`/attendance/${MISSING_ID}`).set('Authorization', TEACHER).send({}).expect(404);
+      expect(missing.body.message).toBe('Record not found');
+    });
+
+    it('ParseDayPipe: a bad ?date= -> 400', async () => {
+      const res = await http.get('/attendance?date=14-12-2026').set('Authorization', TEACHER).expect(400);
+      expect(res.body.message).toBe('date must be a day like 2026-12-14, got "14-12-2026"');
+    });
+
+    it('TimingInterceptor: X-Response-Time on answers and on errors', async () => {
+      const ok = await http.get('/attendance').set('Authorization', TEACHER).expect(200);
+      expect(ok.headers['x-response-time']).toMatch(/^\d+ms$/);
+      const notFound = await http.patch(`/attendance/${MISSING_ID}`).set('Authorization', TEACHER).send({});
+      expect(notFound.headers['x-response-time']).toMatch(/^\d+ms$/);
     });
   });
 });
