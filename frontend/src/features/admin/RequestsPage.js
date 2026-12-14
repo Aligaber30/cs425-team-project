@@ -17,12 +17,12 @@ const TABS = [
   { key: 'all', label: 'All' },
 ];
 
-// Admin: review sign-up requests. A live alert (Server-Sent Events from auth-service)
+// Admin: review sign-up requests. A live alert (Server-Sent Events from registration-service)
 // pops up the moment someone requests an account, and the list refreshes by itself.
 // `initialRows` comes from the server (SSR) for the first tab, so the table is in the page already.
 export default function RequestsPage({ initialRows = null }) {
   const [tab, setTab] = useState('pending');
-  const { data, loading, error, reload } = useFetch('auth', tab === 'all' ? '/auth/requests' : `/auth/requests?status=${tab}`, {
+  const { data, loading, error, reload } = useFetch('registration', tab === 'all' ? '/registrations' : `/registrations?status=${tab}`, {
     initialData: initialRows,
   });
   const rows = Array.isArray(data) ? data : [];
@@ -48,7 +48,7 @@ export default function RequestsPage({ initialRows = null }) {
   useEffect(() => {
     const session = getSession();
     if (!session?.token || typeof EventSource === 'undefined') return undefined;
-    const url = `${SERVICE_URLS.auth}/auth/requests/stream?token=${encodeURIComponent(session.token)}`;
+    const url = `${SERVICE_URLS.registration}/registrations/stream?token=${encodeURIComponent(session.token)}`;
     const source = new EventSource(url);
     source.onopen = () => setLive(true);
     source.onerror = () => setLive(false); // the browser reconnects by itself
@@ -85,11 +85,11 @@ export default function RequestsPage({ initialRows = null }) {
       return;
     }
     act(r.id, () =>
-      apiFetch('auth', `/auth/requests/${r.id}/approve`, { method: 'PATCH', body: JSON.stringify({ classroom }) }),
+      apiFetch('registration', `/registrations/${r.id}/approve`, { method: 'PATCH', body: JSON.stringify({ classroom }) }),
     );
   };
-  const reject = (r) => act(r.id, () => apiFetch('auth', `/auth/requests/${r.id}/reject`, { method: 'PATCH' }));
-  const remove = (r) => act(r.id, () => apiFetch('auth', `/auth/requests/${r.id}`, { method: 'DELETE' }));
+  const reject = (r) => act(r.id, () => apiFetch('registration', `/registrations/${r.id}/reject`, { method: 'PATCH' }));
+  const remove = (r) => act(r.id, () => apiFetch('registration', `/registrations/${r.id}`, { method: 'DELETE' }));
 
   return (
     <>

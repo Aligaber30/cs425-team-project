@@ -1,13 +1,13 @@
 import { ForbiddenException, HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { RequestsService } from '../requests/requests.service';
+import { RegistrationClient } from '../registration-client/registration-client.service';
 import { UsersClient, type PublicUser } from '../users-client/users-client.service';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly users: UsersClient,
-    private readonly requests: RequestsService,
+    private readonly registrations: RegistrationClient,
     private readonly jwt: JwtService,
   ) {}
 
@@ -25,12 +25,13 @@ export class AuthService {
     return { message: 'Login successful', token, user };
   }
 
-  // No account yet: say why, if there is a request, otherwise give the same answer as a wrong password.
+  // No account yet: say why, if there is a sign-up request, otherwise give the same answer as a wrong password.
   private async explainMissingAccount(email: string): Promise<never> {
-    if (await this.requests.findByEmail(email, 'pending')) {
+    const status = await this.registrations.statusFor(email);
+    if (status === 'pending') {
       throw new ForbiddenException('Your registration request is still waiting for admin approval');
     }
-    if (await this.requests.findByEmail(email, 'rejected')) {
+    if (status === 'rejected') {
       throw new ForbiddenException('Your registration request was rejected. Please contact the administrator');
     }
     throw new UnauthorizedException('Incorrect email or password');

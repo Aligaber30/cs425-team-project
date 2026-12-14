@@ -6,7 +6,7 @@ import { apiFetch } from './api';
 // Loads data from one service when the page opens (client-side pages).
 //   const { data, loading, error, reload } = useFetch('children', '/children');
 // A server-rendered (SSR) page can pass data it already loaded, so the first paint is not empty:
-//   useFetch('auth', '/auth/requests?status=pending', { initialData: rowsFromServer })
+//   useFetch('registration', '/registrations?status=pending', { initialData: rowsFromServer })
 // Pair it with <AsyncView> so loading, empty and error states look the same everywhere.
 export function useFetch(service, path, { initialData } = {}) {
   const hasInitial = initialData !== undefined && initialData !== null;

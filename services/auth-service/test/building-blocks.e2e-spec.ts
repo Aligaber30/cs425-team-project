@@ -1,7 +1,6 @@
 import { Controller, Get, INestApplication, Logger } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
-import { getConnectionToken } from '@nestjs/mongoose';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -37,7 +36,6 @@ describe('building blocks (custom decorator, health check, rate limiting)', () =
   let app: INestApplication;
   let jwt: JwtService;
   const server = () => app.getHttpServer();
-  let connectionState = 1;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -51,7 +49,6 @@ describe('building blocks (custom decorator, health check, rate limiting)', () =
         HealthService,
         JwtAuthGuard,
         { provide: APP_GUARD, useClass: ThrottlerGuard },
-        { provide: getConnectionToken(), useValue: { get readyState() { return connectionState; } } },
       ],
     }).compile();
     app = moduleRef.createNestApplication();
@@ -71,13 +68,11 @@ describe('building blocks (custom decorator, health check, rate limiting)', () =
     expect(one.body).toEqual({ name: 'Mona' });
   });
 
-  it('GET /health reports the database state and is not rate limited', async () => {
+  it('GET /health answers ok and is not rate limited', async () => {
     for (let i = 0; i < 8; i++) await request(server()).get('/health').expect(200);
     const ok = await request(server()).get('/health').expect(200);
-    expect(ok.body).toMatchObject({ status: 'ok', database: 'connected' });
-    connectionState = 0;
-    const down = await request(server()).get('/health').expect(200);
-    expect(down.body).toMatchObject({ status: 'degraded', database: 'disconnected' });
+    expect(ok.body).toMatchObject({ status: 'ok' });
+    expect(typeof ok.body.uptimeSeconds).toBe('number');
   });
 
   it('rate limiting: too many requests from one address get 429', async () => {
@@ -94,14 +89,14 @@ describe('LoggingInterceptor', () => {
     const spy = jest.spyOn(Logger.prototype, 'log').mockImplementation((m: unknown) => void lines.push(String(m)));
     const ctx = {
       switchToHttp: () => ({
-        getRequest: () => ({ method: 'GET', originalUrl: '/auth/requests/stream?token=secret.jwt.value&x=1' }),
+        getRequest: () => ({ method: 'GET', originalUrl: '/registrations/stream?token=secret.jwt.value&x=1' }),
         getResponse: () => ({ statusCode: 200 }),
       }),
     } as never;
     await lastValueFrom(new LoggingInterceptor().intercept(ctx, { handle: () => of('ping', 'ping', 'ping') }));
     spy.mockRestore();
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^GET \/auth\/requests\/stream\?token=\[hidden\]&x=1 200 \+\d+ms$/);
+    expect(lines[0]).toMatch(/^GET \/registrations\/stream\?token=\[hidden\]&x=1 200 \+\d+ms$/);
     expect(lines[0]).not.toContain('secret.jwt.value');
   });
 });

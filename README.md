@@ -9,7 +9,7 @@ CS425 Service-Oriented Computing, MSA University. Deadline: **Friday 25 December
 
 | # | Name | GitHub username | NestJS microservices | Real-time feature |
 |---|------|-----------------|----------------------|-------------------|
-| 1 | Shahd Eldaly | seldaly | `auth-service` (4001), `users-service` (4002) | Live admin alert for new sign-up requests (Server-Sent Events) |
+| 1 | Shahd Eldaly | seldaly | `users-service` (4002), `registration-service` (4011); also maintains the shared `auth-service` (4001) | Live admin alert for new sign-up requests (Server-Sent Events) |
 | 2 | | | | |
 | 3 | | | | |
 | 4 | | | | |

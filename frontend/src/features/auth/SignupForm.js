@@ -28,7 +28,7 @@ export default function SignupForm() {
 
     setBusy(true);
     try {
-      await apiFetch('auth', '/auth/register', {
+      await apiFetch('registration', '/registrations', {
         method: 'POST',
         body: JSON.stringify({ ...form, name: form.name.trim(), email: form.email.trim() }),
       });

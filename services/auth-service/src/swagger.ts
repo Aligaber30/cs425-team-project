@@ -5,7 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 export function setupSwagger(app: INestApplication): void {
   const config = new DocumentBuilder()
     .setTitle('auth-service')
-    .setDescription('Sign-up requests, login (JWT) and the live admin alert for WWS Nursery.')
+    .setDescription('Login and the JWT for WWS Nursery. The shared Authentication Service of the team.')
     .setVersion('1.0')
     .addBearerAuth()
     .build();

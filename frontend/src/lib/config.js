@@ -2,6 +2,7 @@
 // (see .env.example). Locally every service runs on its own port.
 export const SERVICE_URLS = {
   auth: process.env.NEXT_PUBLIC_AUTH_SERVICE_URL || 'http://localhost:4001',
+  registration: process.env.NEXT_PUBLIC_REGISTRATION_SERVICE_URL || 'http://localhost:4011',
   users: process.env.NEXT_PUBLIC_USERS_SERVICE_URL || 'http://localhost:4002',
   children: process.env.NEXT_PUBLIC_CHILDREN_SERVICE_URL || 'http://localhost:4003',
   attendance: process.env.NEXT_PUBLIC_ATTENDANCE_SERVICE_URL || 'http://localhost:4004',

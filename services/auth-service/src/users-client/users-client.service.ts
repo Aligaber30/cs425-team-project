@@ -12,15 +12,7 @@ export interface PublicUser {
   classroom: string;
 }
 
-export interface NewUser {
-  name: string;
-  email: string;
-  passwordHash: string;
-  role: 'parent' | 'teacher';
-  classroom?: string;
-}
-
-// Talks to users-service over HTTP. auth-service never touches the users database itself.
+// Talks to users-service over HTTP. auth-service never touches the users database itself. It only asks to check a password.
 // Every call carries the shared secret in "x-internal-key".
 @Injectable()
 export class UsersClient {
@@ -29,22 +21,11 @@ export class UsersClient {
     private readonly config: ConfigService,
   ) {}
 
-  async exists(email: string): Promise<boolean> {
-    const res = await this.call<{ exists: boolean }>(() =>
-      this.http.get(this.url('exists'), { params: { email }, headers: this.headers() }),
-    );
-    return res.exists;
-  }
-
   async verify(email: string, password: string): Promise<PublicUser> {
     const res = await this.call<{ user: PublicUser }>(() =>
       this.http.post(this.url('verify'), { email, password }, { headers: this.headers() }),
     );
     return res.user;
-  }
-
-  create(user: NewUser): Promise<PublicUser> {
-    return this.call<PublicUser>(() => this.http.post(this.url(), user, { headers: this.headers() }));
   }
 
   private url(path = ''): string {

@@ -53,6 +53,13 @@ export class RequestsService {
       .exec();
   }
 
+  // Used by auth-service at login to explain why an account does not exist yet.
+  async statusFor(email: string): Promise<'pending' | 'rejected' | null> {
+    if (await this.findByEmail(email, 'pending')) return 'pending';
+    if (await this.findByEmail(email, 'rejected')) return 'rejected';
+    return null;
+  }
+
   findByEmail(email: string, status: RequestStatus): Promise<RegistrationRequestDocument | null> {
     return this.model.findOne({ email: email.toLowerCase().trim(), status }).exec();
   }
