@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { clearSession, getSession } from '@/lib/auth';
+import Butterfly from '@/components/Butterfly';
 
 function NavLink({ href, exact, children }) {
   const pathname = usePathname();
@@ -40,7 +40,7 @@ export default function Header() {
   return (
     <header className="top-nav">
       <div className="brand-block">
-        <Image src="/wws-icon.jpeg" alt="WWS Nursery logo" width={44} height={44} className="brand-logo" priority />
+        <Butterfly id="wing-nav" className="brand-logo" />
         <p className="brand-title">WWS Nursery</p>
       </div>
       <nav className="nav-links">

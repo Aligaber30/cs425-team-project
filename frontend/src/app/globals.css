@@ -84,7 +84,8 @@ button { cursor: pointer; }
   background: var(--page);
 }
 .brand-block { display: flex; align-items: center; gap: 0.7rem; }
-.brand-logo { width: 44px; height: 44px; border-radius: 14px; object-fit: cover; }
+.brand-logo { width: 44px; height: 44px; flex: none; }
+.brand-logo .wing { animation: none; }
 .brand-title {
   font-family: var(--font-display-stack); font-weight: 700; font-size: 1.15rem;
   letter-spacing: -0.02em; color: var(--ink);

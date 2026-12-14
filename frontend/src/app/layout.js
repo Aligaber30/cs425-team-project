@@ -21,7 +21,6 @@ const body = localFont({
 export const metadata = {
   title: 'WWS Nursery',
   description: 'WWS Nursery: parents, teachers and admins in one place.',
-  icons: { icon: '/wws-icon.jpeg' },
 };
 
 export default function RootLayout({ children }) {

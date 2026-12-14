@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 380">
+<defs><g id="w"><path d="M200 175C170 70 70 10 28 70C-4 118 52 190 200 188Z" fill="#ff9dc0"/><path d="M200 192C140 192 58 214 72 288C84 344 168 326 200 240Z" fill="#7cc4ee"/></g></defs>
+<use href="#w"/><g transform="translate(400 0) scale(-1 1)"><use href="#w"/></g>
+<rect x="191" y="150" width="18" height="170" rx="9" fill="#17284a"/><circle cx="200" cy="142" r="13" fill="#17284a"/>
+</svg>
