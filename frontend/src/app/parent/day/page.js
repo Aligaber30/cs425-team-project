@@ -4,5 +4,5 @@ import ComingSoon from '@/components/ComingSoon';
 export const dynamic = 'force-dynamic';
 
 export default function Page() {
-  return <ComingSoon title="Child's day" owner="Member 3" service="naps-service" mode="SSR" />;
+  return <ComingSoon title="Child's day" owner="Ali" service="naps-service" mode="SSR" />;
 }

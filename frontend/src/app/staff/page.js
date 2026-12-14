@@ -4,5 +4,5 @@ import ComingSoon from '@/components/ComingSoon';
 export const revalidate = 60;
 
 export default function Page() {
-  return <ComingSoon title="Our staff" owner="Member 1" service="users-service" mode="ISR" />;
+  return <ComingSoon title="Our staff" owner="Shahd" service="users-service" mode="ISR" />;
 }

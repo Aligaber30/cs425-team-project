@@ -3,5 +3,5 @@
 import ComingSoon from '@/components/ComingSoon';
 
 export default function Page() {
-  return <ComingSoon title="Sign up" owner="Member 1" service="users-service" mode="CSR" />;
+  return <ComingSoon title="Sign up" owner="Shahd" service="users-service" mode="CSR" />;
 }

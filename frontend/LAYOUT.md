@@ -29,7 +29,7 @@ use `<section className="sec"><div className="wrap">...</div></section>`.
 src/app/<route>/page.js          thin: picks the rendering mode, renders one feature component
 src/features/<your-service>/     YOUR code: page components, small components, api helpers
 src/components/ui/               shared kit (PageHeader, Panel, StatTile, States, AsyncView, FormField)
-src/components/                  shared shell (Header, Footer, DashboardShell). Member 1 owns these
+src/components/                  shared shell (Header, Footer, DashboardShell). Shahd owns these
 src/lib/                         api.js, auth.js, config.js, navItems.js, useFetch.js
 ```
 `page.js` stays tiny. Example (`src/app/teacher/meals/page.js`):
@@ -70,7 +70,7 @@ const res = await fetch(`${SERVICE_URLS.meals}/menu`, { next: { revalidate: 60 }
 // SSG: no fetch and no export, the page is built once.
 ```
 Heads up: the login token is kept in the browser (`localStorage`), so server-rendered (SSR) pages
-cannot see who is logged in. Show only public data on them, or ask Member 1 to also store the
+cannot see who is logged in. Show only public data on them, or ask Shahd to also store the
 token in a cookie.
 
 ## 6. Forms
@@ -90,6 +90,6 @@ submit and one `form-success-box` for success. Disable the submit button while s
 ## 8. Do / Don't
 
 - Do change only files in your own `src/features/<service>/` and your own `page.js` files.
-- Don't edit `Header`, `Footer`, `DashboardShell`, `globals.css` or `lib/` yourself. Ask Member 1.
+- Don't edit `Header`, `Footer`, `DashboardShell`, `globals.css` or `lib/` yourself. Ask Shahd.
 - Don't copy page layouts from the old Express/React project. Rebuild them with the kit above.
 - Don't write `style={{...}}` colours in your pages. Use classes.

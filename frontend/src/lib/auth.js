@@ -1,5 +1,5 @@
 // Small helpers that remember who is logged in (browser only).
-// auth-service (Member 1) will return a JWT; we keep it here and send it with every request.
+// auth-service (Shahd) will return a JWT; we keep it here and send it with every request.
 const KEYS = ['token', 'userId', 'userRole', 'userName'];
 
 export function getSession() {
