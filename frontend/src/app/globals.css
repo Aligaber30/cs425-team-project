@@ -331,3 +331,18 @@ a.door:hover { filter: brightness(0.97); transform: translateY(-2px); }
 .field { width: 100%; min-height: 46px; padding: 0 0.9rem; border: 1.5px solid var(--ink); border-radius: var(--r-sm); background: var(--white); font-weight: 500; font-size: 1rem; }
 .field[aria-invalid='true'] { border-color: var(--pink-text); }
 textarea.field { padding: 0.7rem 0.9rem; min-height: 110px; }
+
+/* ---------- login, sign-up and admin account pages ---------- */
+.auth-page { display: grid; place-items: start center; padding: 3rem 1rem 4rem; }
+.auth-page .form-card { width: 100%; background: var(--white); border: 1.5px solid var(--line); box-shadow: 0 12px 32px rgba(23, 40, 74, 0.08); }
+.form-title { font-size: 1.8rem; font-weight: 700; color: var(--ink); }
+.form-lead { color: var(--text); margin-top: -0.4rem; }
+.form-foot { font-size: 0.95rem; color: var(--text); }
+.form-foot a { color: var(--blue); font-weight: 700; text-decoration: underline; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.field-small { min-height: 36px; width: 9rem; font-size: 0.9rem; }
+.inline-form { display: grid; gap: 1rem; max-width: 460px; }
+.toast-stack { position: fixed; right: 1rem; bottom: 1.25rem; z-index: 50; display: grid; gap: 0.5rem; max-width: min(360px, calc(100vw - 2rem)); }
+.toast { padding: 0.8rem 1rem; border-radius: var(--r-sm); background: var(--ink); color: var(--white); font-weight: 700; box-shadow: 0 8px 24px rgba(23, 40, 74, 0.25); animation: toast-in 0.25s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }

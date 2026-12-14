@@ -1,8 +1,8 @@
-import ComingSoon from '@/components/ComingSoon';
+'use client';
 
-// SSR: this page is built on the server for every request.
-export const dynamic = 'force-dynamic';
+// CSR: the list loads in the browser from users-service.
+import UsersPage from '@/features/admin/UsersPage';
 
 export default function Page() {
-  return <ComingSoon title="Users" owner="Shahd" service="users-service" mode="SSR" />;
+  return <UsersPage />;
 }
