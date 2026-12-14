@@ -1,6 +1,6 @@
 # Shahd: auth-service and users-service
 
-My two microservices, my real-time feature and my frontend pages. How to run them is in
+My two microservices, my real-time feature and my frontend pages. Other files in this folder: [api-reference.md](api-reference.md), [diagrams.md](diagrams.md), [screenshots.md](screenshots.md). How to run them is in
 `services/README.md` (database steps) and in each service's own README.
 
 ## Why two services
@@ -62,5 +62,5 @@ documentation at `/docs`. The table with file names is in each service's README.
 
 ## Testing
 
-`npm run test:e2e` in each service (13 tests in users-service, 16 in auth-service). They use an in-memory stand-in for MongoDB, so they run without a database.
-The code has not yet been run against a real Atlas cluster. Do that first after following the database steps.
+`npm run test:e2e` in each service (16 tests in each service). They use an in-memory stand-in for MongoDB, so they run without a database.
+Both services have also been run against a real MongoDB Atlas cluster: sign-up, approval and login work end to end.
