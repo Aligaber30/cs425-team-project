@@ -1,0 +1,75 @@
+### children-service requests for the VS Code "REST Client" extension.
+### Start the service first (npm run start:dev), then click "Send Request" above a request.
+### After "Create a child", copy its _id into @childId below.
+
+@baseUrl = http://localhost:4003
+@childId = paste-an-_id-here
+
+### Create a child
+POST {{baseUrl}}/children
+Content-Type: application/json
+
+{
+  "code": "TEST-0001",
+  "name": "Test Child",
+  "age": 4,
+  "parentId": "test-parent-1",
+  "classroom": "Butterflies"
+}
+
+### Create the same code again (expect 409 Conflict)
+POST {{baseUrl}}/children
+Content-Type: application/json
+
+{
+  "code": "TEST-0001",
+  "name": "Another Child",
+  "age": 3,
+  "parentId": "test-parent-1",
+  "classroom": "Butterflies"
+}
+
+### Create with a bad age (expect 400)
+POST {{baseUrl}}/children
+Content-Type: application/json
+
+{
+  "code": "TEST-0002",
+  "name": "Too Old",
+  "age": 9,
+  "parentId": "test-parent-1",
+  "classroom": "Butterflies"
+}
+
+### List all children
+GET {{baseUrl}}/children
+
+### One child by database id
+GET {{baseUrl}}/children/{{childId}}
+
+### Badly formed id (expect 400 "Invalid id: abc")
+GET {{baseUrl}}/children/abc
+
+### One child by QR code
+GET {{baseUrl}}/children/code/TEST-0001
+
+### Unknown QR code (expect 404)
+GET {{baseUrl}}/children/code/TEST-NOPE
+
+### Children of one classroom
+GET {{baseUrl}}/children/classroom/Butterflies
+
+### Children of one parent
+GET {{baseUrl}}/children/parent/test-parent-1
+
+### Update a child
+PATCH {{baseUrl}}/children/{{childId}}
+Content-Type: application/json
+
+{
+  "classroom": "Bees",
+  "age": 5
+}
+
+### Delete a child
+DELETE {{baseUrl}}/children/{{childId}}
