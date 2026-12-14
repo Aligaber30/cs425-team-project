@@ -77,7 +77,15 @@ describe('live attendance feed (e2e)', () => {
 
   it('a connection without a valid token is closed', async () => {
     for (const token of [undefined, 'not-a-jwt']) {
-      const socket = await connect(token);
+      // Listen for the close before connecting: the server may close the connection
+      // straight after it opens, before a listener added later would be in place.
+      const socket = io(url, {
+        auth: token ? { token } : {},
+        transports: ['websocket'],
+        reconnection: false,
+        extraHeaders: { Origin: TEST_FRONTEND_ORIGIN },
+      });
+      sockets.push(socket);
       const closed = new Promise<string>((resolve) => socket.once('disconnect', resolve));
       expect(await closed).toBe('io server disconnect');
     }
