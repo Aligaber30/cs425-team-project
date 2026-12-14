@@ -176,6 +176,26 @@ describe('AttendanceService', () => {
     });
   });
 
+  it("summary counts only today's records, without names or ids", async () => {
+    at('2026-12-13T09:00:00');
+    await service.create({ childId: 'old', date: new Date(), status: 'absent' });
+    at('2026-12-14T08:00:00');
+    await service.scan('WWS-0001'); // checked in, still here
+    await service.create({ childId: 'c2', date: new Date(), status: 'absent' });
+    const done = await service.create({ childId: 'c3', date: new Date(), status: 'present' });
+    await service.update(String(done._id), { checkInTime: new Date(), checkOutTime: new Date() });
+
+    const s = await service.summary(new Date('2026-12-14T15:00:00'));
+    expect(s).toEqual({
+      date: '2026-12-14',
+      atNursery: 1,
+      pickedUp: 1,
+      absent: 1,
+      total: 3,
+      updatedAt: new Date('2026-12-14T15:00:00').toISOString(),
+    });
+  });
+
   it('dayRange covers the whole day', () => {
     const { start, end } = dayRange(new Date('2026-12-14T13:45:00'));
     expect([start.getHours(), start.getMinutes(), start.getSeconds(), start.getMilliseconds()]).toEqual([0, 0, 0, 0]);
