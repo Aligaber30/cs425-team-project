@@ -1,7 +1,8 @@
 'use client';
 
-import ComingSoon from '@/components/ComingSoon';
+import ChildrenAdminPage from '@/features/children/ChildrenAdminPage';
 
+// CSR: the page runs in the browser and loads the children with the admin's login.
 export default function Page() {
-  return <ComingSoon title="Children" owner="Hala" service="children-service" mode="CSR" />;
+  return <ChildrenAdminPage />;
 }
