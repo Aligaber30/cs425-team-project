@@ -10,6 +10,12 @@ One shared website for the whole team. Every member adds the pages for their own
 4. Run `npm run dev`.
 5. Open http://localhost:3000 in your browser. You should see the WWS Nursery home page.
 
+## Read these first
+
+- `LAYOUT.md`: how a page is put together and where your files go.
+- `DESIGN.md`: colours, fonts and the shared CSS classes.
+- http://localhost:3000/styleguide: every shared building block, live.
+
 ## Who builds what
 
 Every page already exists as a placeholder, so nobody has to create files or edit the menus. Find your page, open its `page.js`, and replace the whole file with your real page. The placeholder shows the owner, the service and the rendering type (CSR, SSR, SSG or ISR) it should use.
