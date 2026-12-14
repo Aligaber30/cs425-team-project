@@ -1,5 +1,7 @@
 import Icon from '@/components/Icon';
 
+// SSG: nothing here changes per visitor, so the page is built once when the site is built.
+export const dynamic = 'force-static';
 export const metadata = { title: 'About · WWS Nursery' };
 
 export default function About() {

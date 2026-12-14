@@ -27,6 +27,7 @@ Browser routes need `Authorization: Bearer <token>` (the token comes from auth-s
 | `GET /users/:id` | admin, or the user themselves | one user |
 | `PATCH /users/:id` | admin, or the user themselves | update (a normal user can only change their name and password) |
 | `DELETE /users/:id` | admin | delete a user |
+| `GET /users/public/teachers` | nobody (public) | teacher names and classrooms only, no email or id. Feeds the public "Our staff" page |
 
 Routes for other services only. They need the header `x-internal-key` (the value of `INTERNAL_API_KEY`):
 
@@ -64,5 +65,5 @@ Also: `GET /health` (service and database status, used by the hosting platform) 
 npm run test:e2e
 ```
 
-Thirteen HTTP tests run the real controllers, guards and pipes against an in-memory stand-in for the database,
+Sixteen HTTP tests run the real controllers, guards and pipes against an in-memory stand-in for the database,
 so they need no MongoDB. They also cover `@CurrentUser()`, the health check and the rate limit.

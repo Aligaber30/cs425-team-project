@@ -27,12 +27,14 @@ and `request.updated`, plus a ping every 25 s. I used SSE (one-way, server to br
 goes in one direction. Hala's feature uses Socket.IO, so the two are different.
 The token goes in the URL because the browser's `EventSource` cannot set headers.
 
-## Frontend pages (CSR, SSR)
+## Frontend pages (CSR, SSR, SSG, ISR)
 
 | Page | Rendering | Notes |
 | --- | --- | --- |
 | `/login`, `/signup` | CSR | forms, errors shown next to the field |
 | `/admin/users` | CSR | list, filter by role, add, two-step delete |
+| `/staff` | ISR (`revalidate = 60`) | public list of teachers and classrooms from `GET /users/public/teachers`. Built once, then rebuilt in the background at most once a minute. It shows the time it was built so the refresh can be seen. If users-service is down the page still opens and shows a friendly message |
+| `/about` | SSG (`force-static`) | map and opening information. No data and no login, so it is built once when the site is built |
 | `/admin/requests` | SSR (`force-dynamic`) | the server reads the login cookie, loads the waiting requests from auth-service with the admin's token, and sends the page with the table already filled in. The browser then keeps it live through the alert stream |
 
 ### How SSR sees who is logged in
@@ -44,7 +46,11 @@ JavaScript in the browser, is `SameSite=Lax`, lasts as long as the token, and is
 The server only decodes the token to choose what to show or where to redirect. auth-service checks the
 signature on every call, so a forged cookie gets a 401 and a redirect to `/login`, never any data.
 
-SSG and ISR pages still to add for my part are listed in `frontend/LAYOUT.md`.
+### Why a separate public endpoint for `/staff`
+
+An ISR page is built once and shown to everyone, so it must never contain private data. `GET /users/public/teachers`
+has no login, and it returns only `{ name, classroom }` for teachers. Emails, ids, roles and parents are never in it.
+Tests in `test/public-staff.e2e-spec.ts` check that only teachers appear, that they are sorted by name, and that no email or id leaks.
 
 ## NestJS building blocks
 

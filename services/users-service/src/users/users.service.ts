@@ -40,6 +40,14 @@ export class UsersService {
       .exec();
   }
 
+  // For the public "Our staff" page: only what a visitor may see. Nothing that identifies or contacts a person.
+  async listPublicTeachers(): Promise<{ name: string; classroom: string }[]> {
+    const teachers = await this.model.find({ role: 'teacher' }).exec();
+    return teachers
+      .map((t) => ({ name: t.name, classroom: t.classroom ?? '' }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   async findById(id: string): Promise<UserDocument> {
     const user = await this.model.findById(id).exec();
     if (!user) throw new NotFoundException('User not found');
