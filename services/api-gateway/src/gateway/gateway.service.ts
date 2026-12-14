@@ -2,6 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createProxyMiddleware, type RequestHandler } from 'http-proxy-middleware';
 import type { NextFunction, Request, Response } from 'express';
+import type { IncomingMessage } from 'node:http';
+import type { Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { GATEWAY_ROUTES, type GatewayRoute } from './routes';
 
 export interface ResolvedRoute extends GatewayRoute {
@@ -60,6 +63,23 @@ export class GatewayService {
     return this.routes.find((r) => r.prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`)));
   }
 
+  /** True for addresses that stay open a long time (live feeds), so they get no time limit and no rate limit. */
+  isLongLived(pathname: string): boolean {
+    const route = this.match(pathname);
+    return !!route?.longLivedPrefixes?.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  }
+
+  /** Forwards a WebSocket upgrade (the live feed) to the right service. Anything else is closed. */
+  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    const pathname = (req.url ?? '').split('?')[0];
+    const route = this.isLongLived(pathname) ? this.match(pathname) : undefined;
+    if (!route) {
+      socket.destroy();
+      return;
+    }
+    route.streamProxy.upgrade?.(req, socket as Socket, head);
+  }
+
   /** Express middleware: forwards matching requests, blocks internal ones, lets everything else continue. */
   handler() {
     return (req: Request, res: Response, next: NextFunction) => {
@@ -76,7 +96,7 @@ export class GatewayService {
       }
       const route = this.match(pathname);
       if (!route) return next();
-      const isStream = (req.headers.accept ?? '').includes('text/event-stream');
+      const isStream = (req.headers.accept ?? '').includes('text/event-stream') || this.isLongLived(pathname);
       return (isStream ? route.streamProxy : route.proxy)(req, res, next);
     };
   }

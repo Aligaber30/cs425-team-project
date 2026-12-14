@@ -12,6 +12,7 @@ Shared by the whole team, so it is not counted as anyone's own service. Started 
 | --- | --- |
 | One address for the website | forwards by address prefix (see `src/gateway/routes.ts`), keeping method, path, query, body and the login header |
 | Live streams (SSE) | forwarded piece by piece with no time limit, so the admin alert works through the gateway |
+| Live feed (Socket.IO / WebSocket) | `/socket.io` goes to attendance-service: WebSocket upgrades and the long-polling fallback are forwarded, with no time limit and no rate limit. The browser connects with `io('http://localhost:4000', { auth: { token } })` |
 | Keeps internal routes private | every address starting with `/internal` answers 404 and never reaches a service |
 | One set of CORS headers | the gateway answers the browser's CORS check; the services' own CORS headers are dropped |
 | Request id | gives each request an `x-request-id` and passes it on, so one request can be followed across services |
@@ -29,7 +30,7 @@ Login is still checked **inside each service** (with the shared `JWT_SECRET`), s
 | `/users` | users-service | `USERS_SERVICE_URL` (http://localhost:4002) |
 | `/registrations` | registration-service | `REGISTRATION_SERVICE_URL` (http://localhost:4011) |
 | `/children` | children-service | `CHILDREN_SERVICE_URL` (http://localhost:4003) |
-| `/attendance` | attendance-service | `ATTENDANCE_SERVICE_URL` (http://localhost:4004) |
+| `/attendance` and `/socket.io` | attendance-service | `ATTENDANCE_SERVICE_URL` (http://localhost:4004) |
 | `/meals` | meals-service | `MEALS_SERVICE_URL` (http://localhost:4005) |
 | `/naps` | naps-service | `NAPS_SERVICE_URL` (http://localhost:4006) |
 | `/messages` | messaging-service | `MESSAGING_SERVICE_URL` (http://localhost:4007) |
@@ -71,5 +72,5 @@ npm run test:e2e
 ```
 
 Fourteen HTTP tests use a stand-in service and cover forwarding (path, query, body, login header), service errors passed through,
-request ids, internal routes blocked, `502` for a service that is down, the CORS rule, the live stream arriving piece by piece,
+request ids, internal routes blocked, `502` for a service that is down, the CORS rule, the live stream arriving piece by piece, the Socket.IO live feed over WebSocket and long polling (`test/live-feed.e2e-spec.ts`),
 the health page and the rate limit.

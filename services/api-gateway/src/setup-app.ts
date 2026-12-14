@@ -20,6 +20,7 @@ function requestLog(req: Request, res: Response, next: NextFunction) {
 // request id, rate limit, forwarding (the Nest routes /health and / come last).
 export function configureGateway(app: INestApplication, options: { log?: boolean } = {}): void {
   const config = app.get(ConfigService);
+  const gateway = app.get(GatewayService);
   const requestId = new RequestIdMiddleware();
   app.use((req: Request, res: Response, next: NextFunction) => requestId.use(req, res, next));
   if (options.log !== false) app.use(requestLog);
@@ -30,7 +31,11 @@ export function configureGateway(app: INestApplication, options: { log?: boolean
       standardHeaders: 'draft-7',
       legacyHeaders: false,
       // Preflight checks, the health page and the long-lived streams are not counted.
-      skip: (req) => req.method === 'OPTIONS' || req.path === '/health' || (req.headers.accept ?? '').includes('text/event-stream'),
+      skip: (req) =>
+        req.method === 'OPTIONS' ||
+        req.path === '/health' ||
+        (req.headers.accept ?? '').includes('text/event-stream') ||
+        gateway.isLongLived(req.path),
       handler: (_req, res) => {
         res.status(429).json({
           statusCode: 429,
@@ -40,6 +45,8 @@ export function configureGateway(app: INestApplication, options: { log?: boolean
       },
     }),
   );
-  app.use(app.get(GatewayService).handler());
+  app.use(gateway.handler());
+  // Live feeds over WebSocket (Socket.IO) are forwarded to the service that owns them.
+  app.getHttpServer().on('upgrade', (req, socket, head) => gateway.upgrade(req, socket, head));
   app.useGlobalFilters(new AllExceptionsFilter());
 }

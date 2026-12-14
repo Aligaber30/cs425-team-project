@@ -14,6 +14,8 @@ export interface GatewayRoute {
   defaultUrl: string;
   /** If true, the gateway reports "degraded" when this service is down. */
   required: boolean;
+  /** Prefixes whose requests stay open a long time (Socket.IO). No time limit, no rate limit, and WebSocket upgrades are forwarded too. */
+  longLivedPrefixes?: string[];
 }
 
 export const GATEWAY_ROUTES: GatewayRoute[] = [
@@ -22,7 +24,8 @@ export const GATEWAY_ROUTES: GatewayRoute[] = [
   { service: 'registration-service', prefixes: ['/registrations'], envVar: 'REGISTRATION_SERVICE_URL', defaultUrl: 'http://localhost:4011', required: true },
   { service: 'children-service', prefixes: ['/children'], envVar: 'CHILDREN_SERVICE_URL', defaultUrl: 'http://localhost:4003', required: true },
   // Teammates: change the prefixes below to the paths your service really uses.
-  { service: 'attendance-service', prefixes: ['/attendance'], envVar: 'ATTENDANCE_SERVICE_URL', defaultUrl: 'http://localhost:4004', required: false },
+  // attendance-service also serves the live attendance feed (Socket.IO) at /socket.io.
+  { service: 'attendance-service', prefixes: ['/attendance', '/socket.io'], longLivedPrefixes: ['/socket.io'], envVar: 'ATTENDANCE_SERVICE_URL', defaultUrl: 'http://localhost:4004', required: false },
   { service: 'meals-service', prefixes: ['/meals'], envVar: 'MEALS_SERVICE_URL', defaultUrl: 'http://localhost:4005', required: false },
   { service: 'naps-service', prefixes: ['/naps'], envVar: 'NAPS_SERVICE_URL', defaultUrl: 'http://localhost:4006', required: false },
   { service: 'messaging-service', prefixes: ['/messages'], envVar: 'MESSAGING_SERVICE_URL', defaultUrl: 'http://localhost:4007', required: false },
