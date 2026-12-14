@@ -1,4 +1,4 @@
-import { Controller, Get, INestApplication } from '@nestjs/common';
+import { Controller, Get, INestApplication, Logger } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { getConnectionToken } from '@nestjs/mongoose';
@@ -6,6 +6,8 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
+import { lastValueFrom, of } from 'rxjs';
+import { LoggingInterceptor } from '../src/common/logging.interceptor';
 import { CurrentUser } from '../src/common/current-user.decorator';
 import { JwtAuthGuard, type AuthUser } from '../src/common/jwt-auth.guard';
 import { HealthController } from '../src/health/health.controller';
@@ -83,5 +85,23 @@ describe('building blocks (custom decorator, health check, rate limiting)', () =
     for (let i = 0; i < 6; i++) codes.push((await request(server()).get('/whoami/limited')).status);
     expect(codes.slice(0, 4)).toEqual([401, 401, 401, 401]); // the 4 allowed ones reach the login check
     expect(codes.slice(4)).toEqual([429, 429]); // the rest are stopped
+  });
+});
+
+describe('LoggingInterceptor', () => {
+  it('logs a stream only once and hides the token in the address', async () => {
+    const lines: string[] = [];
+    const spy = jest.spyOn(Logger.prototype, 'log').mockImplementation((m: unknown) => void lines.push(String(m)));
+    const ctx = {
+      switchToHttp: () => ({
+        getRequest: () => ({ method: 'GET', originalUrl: '/auth/requests/stream?token=secret.jwt.value&x=1' }),
+        getResponse: () => ({ statusCode: 200 }),
+      }),
+    } as never;
+    await lastValueFrom(new LoggingInterceptor().intercept(ctx, { handle: () => of('ping', 'ping', 'ping') }));
+    spy.mockRestore();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^GET \/auth\/requests\/stream\?token=\[hidden\]&x=1 200 \+\d+ms$/);
+    expect(lines[0]).not.toContain('secret.jwt.value');
   });
 });

@@ -67,6 +67,6 @@ Login and sign-up are limited to 10 tries a minute per address (answer 429 after
 npm run test:e2e
 ```
 
-Fifteen HTTP tests cover sign-up, approval, login, the roles rules, a failing users-service, the live stream,
+Sixteen HTTP tests cover sign-up, approval, login, the roles rules, a failing users-service, the live stream,
 the dynamic module, the shutdown hook, the health check and the rate limits.
 They use a stand-in for users-service and an in-memory stand-in for the database.

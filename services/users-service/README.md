@@ -64,5 +64,5 @@ Also: `GET /health` (service and database status, used by the hosting platform) 
 npm run test:e2e
 ```
 
-Twelve HTTP tests run the real controllers, guards and pipes against an in-memory stand-in for the database,
+Thirteen HTTP tests run the real controllers, guards and pipes against an in-memory stand-in for the database,
 so they need no MongoDB. They also cover `@CurrentUser()`, the health check and the rate limit.

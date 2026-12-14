@@ -56,5 +56,5 @@ documentation at `/docs`. The table with file names is in each service's README.
 
 ## Testing
 
-`npm run test:e2e` in each service (12 tests in users-service, 15 in auth-service). They use an in-memory stand-in for MongoDB, so they run without a database.
+`npm run test:e2e` in each service (13 tests in users-service, 16 in auth-service). They use an in-memory stand-in for MongoDB, so they run without a database.
 The code has not yet been run against a real Atlas cluster. Do that first after following the database steps.
