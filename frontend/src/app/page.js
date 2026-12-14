@@ -1,73 +1,67 @@
-import Link from 'next/link'
+import Link from 'next/link';
+import Butterfly from '@/components/Butterfly';
+import DayPicker from '@/components/DayPicker';
+import Icon from '@/components/Icon';
 
 export default function Home() {
   return (
-    <div className="page page-home">
-      <section className="hero-panel">
-        <div className="hero-copy">
-          <p className="eyebrow">Welcome to WWS Nursery</p>
-          <h1>Grow, giggle, and explore in a pastel paradise.</h1>
-          <p className="hero-text">
-            WWS Nursery helps little learners thrive with safe play areas, caring teachers, and family-first programs.
-            Discover a joyful nursery experience built on love, learning, and creativity.
-          </p>
-          <div className="hero-actions">
-            <Link href="/signup" className="button button-primary">Join the family</Link>
-            <Link href="/about" className="button button-secondary">Our location</Link>
-          </div>
-        </div>
-
-        <aside className="hero-card">
-          <div className="hero-card-top">
-            <div className="pill babyblue">Baby-safe spaces</div>
-            <div className="pill babypink">Creative play</div>
-          </div>
-          <div className="hero-card-content">
-            <div className="card-icon">🦋</div>
-            <h2>Fun for every child</h2>
-            <p>
-              From story time to art corners, our nursery blends gentle guidance with bold imagination.
+    <div className="page-home">
+      <section className="hero">
+        <div className="wrap hero-grid">
+          <div>
+            <h1>Your child&apos;s day, as it happens.</h1>
+            <p className="hero-lead">
+              Check-in, meals, naps and messages from the teachers, all in one calm place.
             </p>
+            <div className="hero-actions">
+              <Link href="/login" className="button button-primary">Log in</Link>
+              <Link href="/signup" className="button button-secondary">Request an account</Link>
+            </div>
           </div>
-          <div className="hero-card-footer">
-            <span>📍 123 Sunshine Lane</span>
-            <span>🕊️ Clean, calm, cheerful</span>
+          <div className="hero-stage">
+            <i className="blob blob-pink" />
+            <i className="blob blob-sky" />
+            <i className="blob blob-sun" />
+            <Butterfly />
+            <div className="live-chip">
+              <i className="live-dot" />
+              <span><strong>Lina</strong> checked in at 08:12</span>
+            </div>
           </div>
-        </aside>
-      </section>
-
-      <section className="feature-grid">
-        <article className="feature-card">
-          <div className="feature-icon">🐬</div>
-          <h3>Ocean-themed play</h3>
-          <p>Soft blue corners, dolphin games and sensory water tables delight every explorer.</p>
-        </article>
-        <article className="feature-card">
-          <div className="feature-icon">🦋</div>
-          <h3>Butterfly learning</h3>
-          <p>Bright group lessons and gentle discovery help children spread their wings.</p>
-        </article>
-        <article className="feature-card">
-          <div className="feature-icon">🐻</div>
-          <h3>Cute care team</h3>
-          <p>Warm caregivers, trusted teachers, and parent support make every day safe and happy.</p>
-        </article>
-      </section>
-
-      <section className="info-strip">
-        <div>
-          <h2>Why families love WWS Nursery</h2>
-          <p>
-            Our nursery blends friendly learning spaces with flexible options for parents, teachers, and administrators.
-            Find the support you need as your child grows.
-          </p>
         </div>
-        <div className="info-bubbles">
-          <span className="bubble bubble-blue">🍼</span>
-          <span className="bubble bubble-pink">🎨</span>
-          <span className="bubble bubble-grey">📚</span>
+      </section>
+
+      <section className="sec">
+        <div className="wrap">
+          <h2>What a day can look like</h2>
+          <p className="sec-sub">Pick a moment to see what you will see on your phone.</p>
+          <DayPicker />
+        </div>
+      </section>
+
+      <section className="sec sec-alt">
+        <div className="wrap">
+          <h2>Open your dashboard</h2>
+          <p className="sec-sub">Choose how you use WWS Nursery. You will log in first.</p>
+          <div className="doors">
+            <Link href="/login" className="door door-pink">
+              <Icon name="parent" size={28} />
+              <h3>Parent</h3>
+              <p>See check-in, meals, naps and messages from the teachers.</p>
+            </Link>
+            <Link href="/login" className="door door-sky">
+              <Icon name="teacher" size={28} />
+              <h3>Teacher</h3>
+              <p>Scan children in and post updates.</p>
+            </Link>
+            <Link href="/login" className="door door-sun">
+              <Icon name="admin" size={28} />
+              <h3>Admin</h3>
+              <p>Approve sign-ups and manage users.</p>
+            </Link>
+          </div>
         </div>
       </section>
     </div>
-  )
+  );
 }

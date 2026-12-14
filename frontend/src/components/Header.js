@@ -40,10 +40,8 @@ export default function Header() {
   return (
     <header className="top-nav">
       <div className="brand-block">
-        <Image src="/wws-icon.jpeg" alt="WWS Nursery logo" width={70} height={70} className="brand-logo" priority />
-        <div>
-          <p className="brand-title">WWS Nursery</p>
-        </div>
+        <Image src="/wws-icon.jpeg" alt="WWS Nursery logo" width={44} height={44} className="brand-logo" priority />
+        <p className="brand-title">WWS Nursery</p>
       </div>
       <nav className="nav-links">
         <NavLink href="/" exact>Home</NavLink>
@@ -59,8 +57,8 @@ export default function Header() {
           </>
         ) : (
           <>
-            <NavLink href="/login">Login</NavLink>
-            <NavLink href="/signup">Sign Up</NavLink>
+            <NavLink href="/login">Log in</NavLink>
+            <Link href="/signup" className="button button-primary button-small">Sign up</Link>
           </>
         )}
       </nav>
