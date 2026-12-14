@@ -4,6 +4,7 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { ChildrenClient } from '../src/children-client/children-client.service';
 import { passwordHasherProvider } from '../src/common/password-hasher';
 import { InternalUsersController } from '../src/users/internal.controller';
 import { setupApp } from './setup';
@@ -35,7 +36,7 @@ describe('users-service (HTTP, in-memory database)', () => {
         JwtModule.register({ global: true, secret: 'test-secret' }),
       ],
       controllers: [UsersController, InternalUsersController],
-      providers: [UsersService, passwordHasherProvider, { provide: getModelToken(User.name), useValue: model }],
+      providers: [UsersService, passwordHasherProvider, ChildrenClient, { provide: getModelToken(User.name), useValue: model }],
     }).compile();
     app = moduleRef.createNestApplication();
     setupApp(app);

@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { ChildrenClient } from '../src/children-client/children-client.service';
 import { passwordHasherProvider } from '../src/common/password-hasher';
 import { User } from '../src/users/schemas/user.schema';
 import { PublicUsersController } from '../src/users/public.controller';
@@ -26,7 +27,7 @@ describe('GET /users/public/teachers (no login, names only)', () => {
         JwtModule.register({ global: true, secret: 'test-secret' }),
       ],
       controllers: [PublicUsersController],
-      providers: [UsersService, passwordHasherProvider, { provide: getModelToken(User.name), useValue: model }],
+      providers: [UsersService, passwordHasherProvider, ChildrenClient, { provide: getModelToken(User.name), useValue: model }],
     }).compile();
     app = moduleRef.createNestApplication();
     setupApp(app);

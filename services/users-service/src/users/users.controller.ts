@@ -5,6 +5,7 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  Headers,
   HttpCode,
   Param,
   Patch,
@@ -72,8 +73,8 @@ export class UsersController {
   @Delete(':id')
   @Roles('admin')
   @HttpCode(204)
-  async remove(@Param('id', ParseObjectIdPipe) id: string) {
-    await this.users.remove(id);
+  async remove(@Param('id', ParseObjectIdPipe) id: string, @Headers('authorization') authorization?: string) {
+    await this.users.remove(id, authorization);
   }
 
   private onlyAdminOrSelf(user: AuthUser, id: string) {

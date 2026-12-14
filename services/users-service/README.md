@@ -26,7 +26,7 @@ Browser routes need `Authorization: Bearer <token>` (the token comes from auth-s
 | `GET /users/role/:role` | admin | same as the filter above |
 | `GET /users/:id` | admin, or the user themselves | one user |
 | `PATCH /users/:id` | admin, or the user themselves | update (a normal user can only change their name and password) |
-| `DELETE /users/:id` | admin | delete a user |
+| `DELETE /users/:id` | admin | delete a user. A parent who still has children in children-service is refused with 409 (see below) |
 | `GET /users/public/teachers` | nobody (public) | teacher names and classrooms only, no email or id. Feeds the public "Our staff" page |
 
 Routes for other services only. They need the header `x-internal-key` (the value of `INTERNAL_API_KEY`):
@@ -67,3 +67,16 @@ npm run test:e2e
 
 Sixteen HTTP tests run the real controllers, guards and pipes against an in-memory stand-in for the database,
 so they need no MongoDB. They also cover `@CurrentUser()`, the health check and the rate limit.
+
+## Integration with children-service (Hala)
+
+When an admin deletes a **parent**, users-service asks Hala's children-service `GET /children/parent/:id`, forwarding the admin's own login token.
+
+- The parent has children: `409`, "This parent still has 2 children in the nursery. Remove or reassign them first." The account is kept.
+- No children: the account is deleted (`204`).
+- children-service does not answer: `503`, and the account is kept (deleting without knowing is worse than waiting).
+- Teachers and admins are deleted without asking.
+
+Turn it on by adding `CHILDREN_SERVICE_URL=http://localhost:4003` to `.env` (optional `CHILDREN_SERVICE_TIMEOUT_MS`, default 5000).
+Without `CHILDREN_SERVICE_URL` users-service works alone and skips the check. Code: `src/children-client/` and `UsersService.remove`.
+Tests: `test/children-integration.e2e-spec.ts` (a small fake children-service on a real port).

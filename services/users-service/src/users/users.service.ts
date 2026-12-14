@@ -9,6 +9,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { AuthUser } from '../common/jwt-auth.guard';
+import { ChildrenClient } from '../children-client/children-client.service';
 import { PASSWORD_HASHER, type PasswordHasher } from '../common/password-hasher';
 import type { Role } from '../common/roles.decorator';
 import type { CreateUserDto } from './dto/create-user.dto';
@@ -21,6 +22,7 @@ export class UsersService {
   constructor(
     @InjectModel(User.name) private readonly model: Model<UserDocument>,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
+    private readonly children: ChildrenClient,
   ) {}
 
   async create(dto: CreateUserDto): Promise<UserDocument> {
@@ -73,7 +75,18 @@ export class UsersService {
     }
   }
 
-  async remove(id: string): Promise<void> {
+  // A parent who still has children cannot be deleted (integration with children-service).
+  async remove(id: string, authorization?: string): Promise<void> {
+    const existing = await this.model.findById(id).exec();
+    if (!existing) throw new NotFoundException('User not found');
+    if (existing.role === 'parent' && this.children.isEnabled()) {
+      const count = await this.children.countForParent(id, authorization);
+      if (count > 0) {
+        throw new ConflictException(
+          `This parent still has ${count} ${count === 1 ? 'child' : 'children'} in the nursery. Remove or reassign them first.`,
+        );
+      }
+    }
     const user = await this.model.findByIdAndDelete(id).exec();
     if (!user) throw new NotFoundException('User not found');
   }
