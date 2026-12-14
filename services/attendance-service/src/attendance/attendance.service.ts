@@ -17,6 +17,15 @@ export interface ScanResult {
   attendance: Attendance;
 }
 
+export interface DaySummary {
+  date: string; // YYYY-MM-DD in the server's time zone
+  atNursery: number; // checked in, not checked out yet
+  pickedUp: number; // checked in and out
+  absent: number;
+  total: number; // all of today's records
+  updatedAt: string;
+}
+
 const RECORD_NOT_FOUND = 'Record not found';
 
 // "Today" runs from 00:00:00.000 to 23:59:59.999 in the server's time zone
@@ -45,6 +54,22 @@ export class AttendanceService {
   findAll(day?: Date) {
     const filter = day ? { date: { $gte: dayRange(day).start, $lte: dayRange(day).end } } : {};
     return this.attendanceModel.find(filter).sort({ date: -1 }).exec();
+  }
+
+  // Today's numbers for the whole nursery, without names or ids, so they can be shown
+  // without a login (the parent/attendance page rebuilds them every 60 seconds).
+  async summary(now = new Date()): Promise<DaySummary> {
+    const { start, end } = dayRange(now);
+    const records = await this.attendanceModel.find({ date: { $gte: start, $lte: end } }).exec();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return {
+      date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+      atNursery: records.filter((r) => r.status === 'present' && r.checkInTime && !r.checkOutTime).length,
+      pickedUp: records.filter((r) => r.status === 'present' && r.checkOutTime).length,
+      absent: records.filter((r) => r.status === 'absent').length,
+      total: records.length,
+      updatedAt: now.toISOString(),
+    };
   }
 
   // A parent may only see their own child's records. attendance-service does not

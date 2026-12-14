@@ -65,6 +65,19 @@ describe('attendance-service login rules (e2e)', () => {
     });
   });
 
+  it('GET /attendance/summary is open without a login and shows only counts', async () => {
+    const res = await http.get('/attendance/summary').expect(200);
+    expect(res.body).toEqual({
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      atNursery: 1,
+      pickedUp: 0,
+      absent: 0,
+      total: 1,
+      updatedAt: expect.any(String),
+    });
+    expect(JSON.stringify(res.body)).not.toContain(MARIAM._id);
+  });
+
   describe('admin', () => {
     it('can do everything, including delete', async () => {
       await http.post('/attendance/scan').set('Authorization', ADMIN).send({ code: 'WWS-0001' }).expect(200);

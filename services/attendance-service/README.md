@@ -14,7 +14,7 @@ and `routers/attendance.js`.
 
 ## Routes and who may call them
 
-Every `/attendance` route needs a login token from auth-service in the header
+Every `/attendance` route except `/attendance/summary` needs a login token from auth-service in the header
 `Authorization: Bearer <token>`. The token holds `{ sub, role, name }`, where `sub` is the user's id.
 
 | Method and path | What it does | admin | teacher | parent |
@@ -26,6 +26,7 @@ Every `/attendance` route needs a login token from auth-service in the header
 | `GET /attendance/child/:childId` | one child's records, newest first | yes | yes | own child only |
 | `PATCH /attendance/:id` | update a record | yes | yes | no |
 | `DELETE /attendance/:id` | delete a record | yes | no | no |
+| `GET /attendance/summary` | today's counts for the whole nursery (`atNursery`, `pickedUp`, `absent`, `total`), no names or ids | open, no login | | |
 | `GET /health` | `{ "status": "ok" }` when MongoDB answers | open, no login | | |
 | `GET /` | `Hello World!` | open, no login | | |
 

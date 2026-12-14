@@ -20,7 +20,7 @@ import { CreateAttendanceDto } from './dto/create-attendance.dto.js';
 import { ScanDto } from './dto/scan.dto.js';
 import { UpdateAttendanceDto } from './dto/update-attendance.dto.js';
 
-// Every route needs a login token from auth-service (401 without one) and one of the
+// Every route except GET /attendance/summary needs a login token from auth-service (401 without one) and one of the
 // roles given in @Role(...) (403 otherwise):
 //   admin   - everything
 //   teacher - scan, create and update records, read all records
@@ -52,6 +52,13 @@ export class AttendanceController {
   @Role('admin', 'teacher')
   findAll(@Query('date', ParseDayPipe) day?: Date) {
     return this.attendanceService.findAll(day);
+  }
+
+  // Today's counts for the whole nursery (no names, no ids). Open without a login, so the
+  // frontend's parent/attendance page can rebuild it every 60 seconds (ISR).
+  @Get('summary')
+  summary() {
+    return this.attendanceService.summary();
   }
 
   @Get('child/:childId')
