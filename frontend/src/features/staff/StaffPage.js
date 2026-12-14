@@ -37,7 +37,7 @@ export default function StaffPage({ teachers, failed, builtAt }) {
           </ul>
         )}
 
-        <p className="staff-built">List updated at {builtAt}. It refreshes itself about once a minute.</p>
+        <p className="staff-built">List updated at {builtAt}</p>
       </div>
     </section>
   );

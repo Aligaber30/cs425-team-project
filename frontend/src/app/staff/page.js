@@ -8,7 +8,10 @@ export const metadata = { title: 'Our staff · WWS Nursery' };
 
 async function loadTeachers() {
   try {
-    const res = await fetch(`${SERVICE_URLS.users}/users/public/teachers`, { next: { revalidate: 60 } });
+    // While developing (npm run dev) we skip the saved copy so you see changes and errors at once.
+    // On the real site the answer is kept for 60 seconds, which is what makes this page ISR.
+    const options = process.env.NODE_ENV === 'development' ? { cache: 'no-store' } : { next: { revalidate: 60 } };
+    const res = await fetch(`${SERVICE_URLS.users}/users/public/teachers`, options);
     if (!res.ok) throw new Error(`users-service answered ${res.status}`);
     return { teachers: await res.json(), failed: false };
   } catch {
