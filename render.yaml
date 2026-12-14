@@ -1,0 +1,52 @@
+# Render Blueprint: creates both of Shahd's services online from this repository.
+# Values marked "sync: false" are secrets. Render asks for them when the Blueprint is created, so none are stored here.
+services:
+  - type: web
+    name: wws-users-service
+    runtime: node
+    region: frankfurt
+    plan: free
+    rootDir: services/users-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false
+
+  - type: web
+    name: wws-auth-service
+    runtime: node
+    region: frankfurt
+    plan: free
+    rootDir: services/auth-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: USERS_SERVICE_TIMEOUT_MS
+        value: "60000"
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: USERS_SERVICE_URL
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false
