@@ -1,10 +1,12 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { createTestApp } from './helpers/create-test-app.js';
+import { bearer, createTestApp } from './helpers/create-test-app.js';
 
 // Every endpoint over real HTTP, with the pipe, filter, interceptor and middleware
 // all active, against an in-memory fake database.
+// Requests here are sent as an admin, who may call every route; the per-role rules
+// are tested in children-auth.e2e-spec.ts.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MISSING_ID = '000000000000000000000000';
 
@@ -18,11 +20,11 @@ const childA = {
 
 describe('children-service (e2e)', () => {
   let app: INestApplication<App>;
-  let http: ReturnType<typeof request>;
+  let http: ReturnType<typeof request.agent>;
 
   beforeEach(async () => {
     ({ app } = await createTestApp());
-    http = request(app.getHttpServer());
+    http = request.agent(app.getHttpServer()).set('Authorization', bearer('admin'));
   });
 
   afterEach(async () => {

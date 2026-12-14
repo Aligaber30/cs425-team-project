@@ -1,12 +1,22 @@
 ### children-service requests for the VS Code "REST Client" extension.
 ### Start the service first (npm run start:dev), then click "Send Request" above a request.
-### After "Create a child", copy its _id into @childId below.
+### 1. Log in through auth-service and paste the token into @token below.
+###    Use an admin token for create, update and delete.
+### 2. After "Create a child", copy its _id into @childId below.
 
 @baseUrl = http://localhost:4003
+@token = paste-a-login-token-here
 @childId = paste-an-_id-here
 
-### Create a child
+### Health check (no login needed)
+GET {{baseUrl}}/health
+
+### No token (expect 401)
+GET {{baseUrl}}/children
+
+### Create a child (admin)
 POST {{baseUrl}}/children
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -19,6 +29,7 @@ Content-Type: application/json
 
 ### Create the same code again (expect 409 Conflict)
 POST {{baseUrl}}/children
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -31,6 +42,7 @@ Content-Type: application/json
 
 ### Create with a bad age (expect 400)
 POST {{baseUrl}}/children
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -41,29 +53,37 @@ Content-Type: application/json
   "classroom": "Butterflies"
 }
 
-### List all children
+### List all children (admin or teacher)
 GET {{baseUrl}}/children
+Authorization: Bearer {{token}}
 
 ### One child by database id
 GET {{baseUrl}}/children/{{childId}}
+Authorization: Bearer {{token}}
 
 ### Badly formed id (expect 400 "Invalid id: abc")
 GET {{baseUrl}}/children/abc
+Authorization: Bearer {{token}}
 
 ### One child by QR code
 GET {{baseUrl}}/children/code/TEST-0001
+Authorization: Bearer {{token}}
 
 ### Unknown QR code (expect 404)
 GET {{baseUrl}}/children/code/TEST-NOPE
+Authorization: Bearer {{token}}
 
-### Children of one classroom
+### Children of one classroom (admin or teacher)
 GET {{baseUrl}}/children/classroom/Butterflies
+Authorization: Bearer {{token}}
 
-### Children of one parent
+### Children of one parent (a parent may only ask for their own id)
 GET {{baseUrl}}/children/parent/test-parent-1
+Authorization: Bearer {{token}}
 
-### Update a child
+### Update a child (admin)
 PATCH {{baseUrl}}/children/{{childId}}
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -71,5 +91,6 @@ Content-Type: application/json
   "age": 5
 }
 
-### Delete a child
+### Delete a child (admin)
 DELETE {{baseUrl}}/children/{{childId}}
+Authorization: Bearer {{token}}
