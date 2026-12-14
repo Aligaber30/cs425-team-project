@@ -44,10 +44,9 @@ export default function Header() {
         <p className="brand-title">WWS Nursery</p>
       </div>
       <nav className="nav-links">
-        <NavLink href="/" exact>Home</NavLink>
-        <NavLink href="/about">About</NavLink>
         {session ? (
           <>
+            {/* Someone who is logged in came for their dashboard, so Home and About are only for visitors. */}
             <NavLink href={`/${session.userRole}`}>Dashboard</NavLink>
             <span className="nav-user-greeting">
               {session.userName || 'Hello'}
@@ -57,6 +56,8 @@ export default function Header() {
           </>
         ) : (
           <>
+            <NavLink href="/" exact>Home</NavLink>
+            <NavLink href="/about">About</NavLink>
             <NavLink href="/login">Log in</NavLink>
             <Link href="/signup" className="button button-primary button-small">Sign up</Link>
           </>
