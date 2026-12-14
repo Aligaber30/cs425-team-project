@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ChildrenModule } from './children/children.module.js';
+import { CommonModule } from './common/common.module.js';
 
 @Module({
   imports: [
@@ -16,6 +17,8 @@ import { ChildrenModule } from './children/children.module.js';
         uri: config.getOrThrow<string>('MONGO_URI'),
       }),
     }),
+    // Validation pipe, logging interceptor, exception filter, request-id middleware.
+    CommonModule,
     ChildrenModule,
   ],
   controllers: [AppController],

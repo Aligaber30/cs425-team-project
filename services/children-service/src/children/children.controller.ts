@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe.js';
 import { ChildrenService } from './children.service.js';
 import { CreateChildDto } from './dto/create-child.dto.js';
 import { UpdateChildDto } from './dto/update-child.dto.js';
@@ -44,18 +45,22 @@ export class ChildrenController {
     return this.childrenService.findByParent(parentId);
   }
 
+  // ParseObjectIdPipe answers 400 for a malformed id before the database is queried.
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', ParseObjectIdPipe) id: string) {
     return this.childrenService.findOne(id);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateChildDto) {
+  update(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: UpdateChildDto,
+  ) {
     return this.childrenService.update(id, dto);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
+  remove(@Param('id', ParseObjectIdPipe) id: string) {
     return this.childrenService.remove(id);
   }
 }

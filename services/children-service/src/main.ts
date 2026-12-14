@@ -1,4 +1,3 @@
-import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 
@@ -6,10 +5,11 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   // Let the Next.js frontend (another port) call this service.
-  app.enableCors();
+  // X-Request-Id is exposed so the browser can read it when reporting a problem.
+  app.enableCors({ exposedHeaders: ['X-Request-Id'] });
 
-  // Check request bodies against the DTO rules and drop unknown fields.
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
+  // The validation pipe, interceptor, exception filter and middleware are
+  // registered in CommonModule (src/common/common.module.ts).
 
   await app.listen(process.env.PORT ?? 4003);
 }

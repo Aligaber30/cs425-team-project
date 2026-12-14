@@ -47,6 +47,9 @@ GET {{baseUrl}}/children
 ### One child by database id
 GET {{baseUrl}}/children/{{childId}}
 
+### Badly formed id (expect 400 "Invalid id: abc")
+GET {{baseUrl}}/children/abc
+
 ### One child by QR code
 GET {{baseUrl}}/children/code/TEST-0001
 
