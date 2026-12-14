@@ -5,9 +5,10 @@ import { io } from 'socket.io-client';
 import { getSession } from '@/lib/auth';
 import { SERVICE_URLS } from '@/lib/config';
 
-// The live feed talks to attendance-service directly, because the API Gateway only forwards
-// normal HTTP requests, not WebSocket connections.
-const FEED_URL = process.env.NEXT_PUBLIC_ATTENDANCE_SERVICE_URL || SERVICE_URLS.attendance;
+// Same address as every other attendance call: the API Gateway when NEXT_PUBLIC_API_URL is set
+// (it forwards /socket.io and its WebSocket upgrade to attendance-service), otherwise
+// attendance-service itself.
+const FEED_URL = SERVICE_URLS.attendance;
 
 // Live attendance feed (attendance-service, socket.io event "attendance:update").
 // Calls onUpdate(update) after every check-in or check-out:
