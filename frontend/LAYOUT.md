@@ -61,17 +61,26 @@ Start from `src/features/_example/ExamplePage.js`: copy it into your feature fol
 
 ```js
 // CSR (client): put 'use client' at the top and use useFetch.
-// SSR: always fresh from the server.
+// SSR: always fresh from the server, and it can see who is logged in (see below).
 export const dynamic = 'force-dynamic';
-const res = await fetch(`${SERVICE_URLS.children}/children`, { cache: 'no-store' });
+const session = await getServerSession();            // from '@/lib/server', null when logged out
+if (!session) redirect('/login');                     // redirect from 'next/navigation'
+const rows = await serverFetch('children', '/children');   // sends the user's token for you
 // ISR: rebuilt every 60 seconds, same data for everyone.
 export const revalidate = 60;
 const res = await fetch(`${SERVICE_URLS.meals}/menu`, { next: { revalidate: 60 } });
 // SSG: no fetch and no export, the page is built once.
 ```
-Heads up: the login token is kept in the browser (`localStorage`), so server-rendered (SSR) pages
-cannot see who is logged in. Show only public data on them, or ask Shahd to also store the
-token in a cookie.
+**Logged-in data on SSR pages.** The login token is kept in the browser (`localStorage`) for
+client pages and ALSO in an HTTP-only cookie (`wws_token`), which login sets and log out removes.
+A server page reads it with `getServerSession()` and calls a service with `serverFetch(service, path)`
+(both in `@/lib/server`, a working example is `src/app/admin/requests/page.js`). Rules:
+- Use them only in server files (no `'use client'`).
+- Check the role yourself (`session.userRole`) and `redirect('/login')` when it is wrong. The service
+  checks the token too, so a wrong or expired token gives you a 401 or 403 error to handle.
+- A client component can show the data from the server: pass it as a prop, and give it to
+  `useFetch(service, path, { initialData })` so the table is not empty on the first paint.
+- Someone who logged in before this cookie existed must log in once more.
 
 ## 6. Forms
 

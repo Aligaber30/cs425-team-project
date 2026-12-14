@@ -32,8 +32,8 @@ export default function Header() {
     };
   }, [pathname]);
 
-  function logout() {
-    clearSession();
+  async function logout() {
+    await clearSession(); // also removes the login cookie
     router.push('/login');
   }
 

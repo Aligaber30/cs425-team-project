@@ -15,15 +15,23 @@ export function getSession() {
   };
 }
 
-export function setSession({ token, userId, userRole, userName }) {
+// Saves the login in the browser AND in an HTTP-only cookie (app/api/session) so server-rendered
+// pages can see it too. Await it before moving to another page, so the cookie is there.
+export async function setSession({ token, userId, userRole, userName }) {
   localStorage.setItem('token', token || '');
   localStorage.setItem('userId', userId);
   localStorage.setItem('userRole', userRole);
   localStorage.setItem('userName', userName || '');
   window.dispatchEvent(new Event('auth-change'));
+  await fetch('/api/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  }).catch(() => {}); // browser pages still work without the cookie
 }
 
-export function clearSession() {
+export async function clearSession() {
   KEYS.forEach((k) => localStorage.removeItem(k));
   window.dispatchEvent(new Event('auth-change'));
+  await fetch('/api/session', { method: 'DELETE' }).catch(() => {});
 }

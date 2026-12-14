@@ -33,7 +33,7 @@ export default function LoginForm() {
         method: 'POST',
         body: JSON.stringify({ email: email.trim(), password }),
       });
-      setSession({ token: res.token, userId: res.user.id, userRole: res.user.role, userName: res.user.name });
+      await setSession({ token: res.token, userId: res.user.id, userRole: res.user.role, userName: res.user.name });
       router.push(`/${res.user.role}`);
     } catch (err) {
       setFormError(friendlyError(err));

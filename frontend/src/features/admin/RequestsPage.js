@@ -19,9 +19,12 @@ const TABS = [
 
 // Admin: review sign-up requests. A live alert (Server-Sent Events from auth-service)
 // pops up the moment someone requests an account, and the list refreshes by itself.
-export default function RequestsPage() {
+// `initialRows` comes from the server (SSR) for the first tab, so the table is in the page already.
+export default function RequestsPage({ initialRows = null }) {
   const [tab, setTab] = useState('pending');
-  const { data, loading, error, reload } = useFetch('auth', tab === 'all' ? '/auth/requests' : `/auth/requests?status=${tab}`);
+  const { data, loading, error, reload } = useFetch('auth', tab === 'all' ? '/auth/requests' : `/auth/requests?status=${tab}`, {
+    initialData: initialRows,
+  });
   const rows = Array.isArray(data) ? data : [];
 
   const [classrooms, setClassrooms] = useState({});
