@@ -34,6 +34,10 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 10. In Atlas, **Browse Collections** should now show `users_db` with a `users` collection that holds your admin.
 11. Start auth-service in a second terminal, then the frontend (`npm run dev` in `frontend`). Log in at http://localhost:3000/login with the admin email and password from `.env`.
 
+**If you see `querySrv ECONNREFUSED`:** your internet or DNS blocks the short `mongodb+srv://` address (this happens on some Egyptian networks).
+In Atlas, **Connect**, **Drivers**, turn **Legacy URI String** on and copy the long `mongodb://...` string instead. Put the database name right after the last `/`
+and before the `?`, for example `.../users_db?ssl=true&replicaSet=...`. It works the same way.
+
 If a service cannot connect, the usual causes are a wrong password in the string, a missing `0.0.0.0/0` rule in Network Access,
 or a special character in the password.
 
