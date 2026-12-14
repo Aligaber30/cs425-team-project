@@ -8,20 +8,37 @@ import { ROLE_LINKS } from '@/lib/navItems';
 import Icon from './Icon';
 
 // Wraps every page of /admin, /teacher and /parent:
-// - sends visitors who are not logged in (or have the wrong role) to /login
+// - sends visitors who are not logged in to /login
+// - sends someone with another role to their OWN area (a parent never sees the admin menu)
+// - checks again whenever the login changes, also when it changes in another browser tab
 // - shows the sidebar for that role
+const AREAS = ['admin', 'teacher', 'parent'];
+
 export default function DashboardShell({ role, children }) {
   const router = useRouter();
   const pathname = usePathname();
   const [allowed, setAllowed] = useState(false);
 
   useEffect(() => {
-    const session = getSession();
-    if (!session || session.userRole !== role) {
-      router.replace('/login');
-    } else {
-      setAllowed(true);
-    }
+    const check = () => {
+      const session = getSession();
+      if (!session) {
+        setAllowed(false);
+        router.replace('/login');
+      } else if (session.userRole !== role) {
+        setAllowed(false);
+        router.replace(AREAS.includes(session.userRole) ? `/${session.userRole}` : '/login');
+      } else {
+        setAllowed(true);
+      }
+    };
+    check();
+    window.addEventListener('storage', check); // login changed in another tab
+    window.addEventListener('auth-change', check); // login changed in this tab
+    return () => {
+      window.removeEventListener('storage', check);
+      window.removeEventListener('auth-change', check);
+    };
   }, [role, router]);
 
   // On phones the menu is a scrolling strip: bring the current page's chip into view.
