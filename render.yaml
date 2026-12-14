@@ -1,6 +1,32 @@
-# Render Blueprint: creates Shahd's three services online from this repository.
+# Render Blueprint: creates Shahd's four services online from this repository.
 # Values marked "sync: false" are secrets. Render asks for them when the Blueprint is created, so none are stored here.
 services:
+  - type: web
+    name: wws-api-gateway
+    runtime: node
+    region: frankfurt
+    plan: free
+    rootDir: services/api-gateway
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GATEWAY_TIMEOUT_MS
+        value: "65000"
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: AUTH_SERVICE_URL
+        sync: false
+      - key: USERS_SERVICE_URL
+        sync: false
+      - key: REGISTRATION_SERVICE_URL
+        sync: false
+      - key: CHILDREN_SERVICE_URL
+        sync: false
+
   - type: web
     name: wws-users-service
     runtime: node

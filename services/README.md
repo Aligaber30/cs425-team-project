@@ -4,6 +4,7 @@ One folder per NestJS microservice. Every service has its own database and its o
 
 | Folder | Port | Owner | What it does |
 | --- | --- | --- | --- |
+| `api-gateway` | 4000 | Shahd (shared by the team) | the one address the website calls; forwards each request to the right service |
 | `auth-service` | 4001 | Shahd (shared by the team) | the shared Authentication Service: login and the JWT |
 | `registration-service` | 4011 | Shahd | sign-up requests, admin approval, live admin alert (SSE) |
 | `users-service` | 4002 | Shahd | user accounts |
@@ -34,7 +35,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 9. Start users-service (`npm run start:dev`). It must print `users-service is running on http://localhost:4002` with no red error. Then run `npm run seed:admin` once. It prints `Admin ... created.`
 10. In Atlas, **Browse Collections** should now show `users_db` with a `users` collection that holds your admin.
-11. Start registration-service and auth-service in more terminals (users-service must already run), then the frontend (`npm run dev` in `frontend`). Log in at http://localhost:3000/login with the admin email and password from `.env`.
+11. Start registration-service and auth-service in more terminals (users-service must already run), then `api-gateway` (`npm run start:dev` in `services/api-gateway`), then the frontend (`npm run dev` in `frontend`). Log in at http://localhost:3000/login with the admin email and password from `.env`.
 
 **If you see `querySrv ECONNREFUSED`:** your internet or DNS blocks the short `mongodb+srv://` address (this happens on some Egyptian networks).
 In Atlas, **Connect**, **Drivers**, turn **Legacy URI String** on and copy the long `mongodb://...` string instead. Put the database name right after the last `/`

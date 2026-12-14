@@ -16,6 +16,8 @@ CS425 Service-Oriented Computing, MSA University. Deadline: **Friday 25 December
 
 
 
+Shared by the whole team (not counted as anyone's own service): `api-gateway` (4000, the one address the website calls) and `auth-service` (4001, login and the token). Started by Shahd.
+
 ## What each member builds
 
 - At least 2 NestJS microservices
