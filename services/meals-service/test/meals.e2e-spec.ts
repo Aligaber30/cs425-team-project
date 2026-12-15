@@ -158,6 +158,18 @@ describe('meals-service (end to end)', () => {
       expect((await get('2021-01-01')).body).toEqual([]);
     });
 
+    it('filters by meal type, together with the day', async () => {
+      await post(lunch(LINA._id, { mealType: 'breakfast', food: 'Porridge' }));
+      await post(lunch(OMAR._id, { food: 'Pasta' }));
+      await post(lunch(LINA._id, { mealType: 'snack', food: 'Apple' }));
+      const get = (q: string) => request(url).get(`/meals?${q}`).set('Authorization', bearer('teacher'));
+      expect((await get('mealType=lunch')).body.map((m: { food: string }) => m.food)).toEqual(['Pasta']);
+      expect((await get('date=today&mealType=SNACK')).body.map((m: { food: string }) => m.food)).toEqual(['Apple']);
+      const bad = await get('mealType=dinner');
+      expect(bad.status).toBe(400);
+      expect(bad.body.message).toBe('mealType must be breakfast, lunch, snack, got "dinner"');
+    });
+
     it.each(['tomorrow', '2026-02-31', '14-12-2026'])('a bad date "%s" is 400 and says what is accepted', async (date) => {
       const res = await request(url).get(`/meals?date=${date}`).set('Authorization', bearer('teacher'));
       expect(res.status).toBe(400);
@@ -216,6 +228,12 @@ describe('meals-service (end to end)', () => {
       const news = await asParent(LINA._id, `?since=${encodeURIComponent(updatedAt)}`);
       expect(news.body).toHaveLength(1);
       expect(news.body[0].amount).toBe('none');
+    });
+
+    it('a parent can ask for one kind of meal of their child', async () => {
+      await post(lunch(LINA._id, { mealType: 'snack', food: 'Apple' }));
+      const res = await asParent(LINA._id, '?mealType=snack');
+      expect(res.body.map((m: { food: string }) => m.food)).toEqual(['Apple']);
     });
 
     it('rejects a since that is not a date', async () => {

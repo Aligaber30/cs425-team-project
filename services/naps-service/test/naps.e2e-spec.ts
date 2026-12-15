@@ -146,6 +146,14 @@ describe('naps-service (end to end)', () => {
       expect(res.body.message).toBe('A nap cannot end before it starts');
     });
 
+    it('rejects an end time that is not a date', async () => {
+      const { body: nap } = await start();
+      const res = await end(nap._id, { endedAt: 'later' });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('endedAt must be a valid date');
+      expect((await request(url).get(`/naps/child/${LINA._id}`).set('Authorization', teacher)).body[0].endedAt).toBeNull();
+    });
+
     it('rejects a quality it does not know, a bad id, and an unknown nap', async () => {
       const { body: nap } = await start();
       const quality = await end(nap._id, { quality: 'amazing' });
@@ -218,6 +226,30 @@ describe('naps-service (end to end)', () => {
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ notes: 'Fell asleep fast', quality: 'restless', childId: LINA._id });
       expect((await request(url).patch('/naps/665f1c2e9b1e8a0012345678').set('Authorization', teacher).send({})).status).toBe(404);
+    });
+
+    it('PATCH rejects an end time or quality that is not valid and does not change the nap', async () => {
+      const { body: nap } = await start();
+      const patch = (body: object) => request(url).patch(`/naps/${nap._id}`).set('Authorization', teacher).send(body);
+      expect((await patch({ endedAt: 'never' })).status).toBe(400);
+      expect((await patch({ quality: 'amazing' })).status).toBe(400);
+      expect((await patch({ startedAt: 'yesterday-ish' })).status).toBe(400);
+      const [stored] = (await request(url).get(`/naps/child/${LINA._id}`).set('Authorization', teacher)).body;
+      expect(stored).toMatchObject({ endedAt: null, quality: null });
+    });
+
+    it('filters by who is sleeping and who has finished', async () => {
+      const { body: done } = await start(LINA._id);
+      await end(done._id);
+      await start(OMAR._id);
+      const get = (q: string) => request(url).get(`/naps?${q}`).set('Authorization', teacher);
+      expect((await get('status=sleeping')).body.map((n: { childId: string }) => n.childId)).toEqual([OMAR._id]);
+      expect((await get('date=today&status=finished')).body.map((n: { childId: string }) => n.childId)).toEqual([LINA._id]);
+      const bad = await get('status=awake');
+      expect(bad.status).toBe(400);
+      expect(bad.body.message).toBe('status must be sleeping or finished, got "awake"');
+      const asParent = await request(url).get(`/naps/child/${LINA._id}?status=finished`).set('Authorization', bearer('parent', 'mona'));
+      expect(asParent.body).toHaveLength(1);
     });
 
     it('deletes a nap once, and the second try is 404', async () => {
