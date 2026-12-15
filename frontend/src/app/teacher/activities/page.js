@@ -1,7 +1,6 @@
-'use client';
+import ActivitiesPage from '@/features/activities/ActivitiesPage';
 
-import ComingSoon from '@/components/ComingSoon';
-
+// CSR: ActivitiesPage is a 'use client' component that loads its data in the browser.
 export default function Page() {
-  return <ComingSoon title="Activities" owner="Member 5" service="activities-service" mode="CSR" />;
+  return <ActivitiesPage />;
 }

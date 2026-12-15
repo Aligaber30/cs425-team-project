@@ -1,0 +1,517 @@
+# Documentation: Eyad Amgad (Member 4)
+
+CS425 Service-Oriented Computing, MSA University. Team project: the **WWS Nursery** website.
+This document covers my part, in the ten points the project brief asks for.
+
+My part is two NestJS microservices (`activities-service` and `learning-service`), the live classroom board
+(HTTP long polling), and six website pages: `teacher/activities`, `teacher/board`, `teacher/lessons`,
+`parent/lessons`, `parent/grades` and `learning`.
+
+| # | Point |
+| --- | --- |
+| 1 | [Overview of the services](#1-overview-of-the-services) |
+| 2 | [Architecture diagram](#2-architecture-diagram) |
+| 3 | [Endpoints, with request and response examples](#3-endpoints) |
+| 4 | [Database schemas](#4-database-schemas) |
+| 5 | [The real-time feature](#5-the-real-time-feature-live-classroom-board-http-long-polling) |
+| 6 | [Next.js pages and how each is rendered](#6-nextjs-pages) |
+| 7 | [Where each NestJS building block is used](#7-nestjs-building-blocks-and-where-they-are-used) |
+| 8 | [Integration with a teammate's service](#8-integration-with-a-teammates-service) |
+| 9 | [Deployment](#9-deployment) |
+| 10 | [How to run and test locally](#10-how-to-run-and-test-locally) |
+
+---
+
+## 1. Overview of the services
+
+| Service | Port | Database | Owner | What it does |
+| --- | --- | --- | --- | --- |
+| `activities-service` | 4009 | `activities_db` | **Eyad** | What each class is doing now. A teacher starts an activity with a length in minutes; it feeds the live classroom board. |
+| `learning-service` | 4010 | `learning_db` | **Eyad** | Lesson plans and the children's grades. Parents read the plan, and the grades of their own children only. |
+
+The folders are `services/activities-service` and `services/learning-service`. My page code is in
+`frontend/src/features/{activities, learning}` and the six `page.js` files listed in section 6.
+
+**Why two services.** A board keeps a question open all day, while lessons and grades are read a few times a day and
+grades are private. Kept apart, a busy board never slows down the grades, and either service can be redeployed alone.
+
+**No shared database.** learning-service stores only a child's id (`childId`). Whether that child exists, and whose child it
+is, is answered by Hala's children-service (section 8).
+
+A **login token** is the team's JWT with `{ sub, role, name }`, made by auth-service. Both services check it themselves with
+the shared `JWT_SECRET`.
+
+---
+
+## 2. Architecture diagram
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (Next.js website)"]
+    TA["teacher/activities<br/>CSR"]
+    TB["teacher/board<br/>CSR + long polling"]
+    TL["teacher/lessons<br/>CSR"]
+  end
+  subgraph Next["Next.js server"]
+    PG["parent/grades<br/>SSR"]
+    PL["parent/lessons<br/>ISR"]
+    HL["learning<br/>SSG, calls nothing"]
+  end
+  G["api-gateway :4000"]
+  A["activities-service :4009<br/>Eyad"]
+  L["learning-service :4010<br/>Eyad"]
+  C["children-service :4003<br/>Hala"]
+  U["users-service :4002<br/>Shahd"]
+  ADB[("activities_db")]
+  LDB[("learning_db")]
+
+  TA & TL -->|"HTTP + login token"| G
+  TB -->|"GET /activities/board/:classroom?after=version<br/>stays open until something changes"| G
+  PG -->|"the parent's token, from the login cookie"| G
+  PL -->|"GET /lessons/plan, no login"| G
+  G -->|/activities| A
+  G -->|"/lessons and /grades"| L
+  G -->|/children| C
+  G -->|"/users/:id, the teacher's own class"| U
+  L ==>|"does this child exist, and may this person see them?<br/>GET /children/:id (my integration)"| C
+  A --- ADB
+  L --- LDB
+```
+
+---
+
+## 3. Endpoints
+
+Browser calls go through the gateway: `http://localhost:4000/<path>`. Protected routes need `Authorization: Bearer <token>`.
+Lists are plain arrays, newest first. Every error has the shape `{ "statusCode": 404, "message": "Activity not found" }`, and
+every answer carries an `X-Request-Id` header.
+
+Common answers: `400` invalid input or bad id, `401` no or expired token, `403` wrong role or someone else's child, `404` not found.
+
+### 3.1 activities-service (port 4009)
+
+| Method and path | Who may call | What it does |
+| --- | --- | --- |
+| `POST /activities` | admin, teacher | start an activity now. Ends the class's current one |
+| `GET /activities` and `GET /activities?classroom=Bees` | admin, teacher | the 50 newest, for all classes or one |
+| `GET /activities/board/:classroom` | admin, teacher | what is live in this class, at once |
+| `GET /activities/board/:classroom?after=<version>` | admin, teacher | the same, but the answer waits until the board is no longer that version, at most 25 seconds (section 5) |
+| `PATCH /activities/:id/end` | admin, teacher | end it now. Ending a finished one changes nothing |
+| `DELETE /activities/:id` | admin, teacher | delete, answers with the deleted activity |
+| `GET /health` | nobody (public) | `{ "status": "ok" }`, or `503` when MongoDB does not answer |
+
+**Example: start an activity**
+
+```http
+POST /activities
+Authorization: Bearer <teacher token>
+
+{ "classroom": "Butterflies", "title": "Finger painting", "description": "Paint the sea with two colours", "durationMinutes": 20 }
+```
+
+```json
+201
+{ "_id": "6941b0…", "classroom": "Butterflies", "title": "Finger painting", "description": "Paint the sea with two colours",
+  "durationMinutes": 20, "startedAt": "2026-12-15T08:10:00.000Z", "endsAt": "2026-12-15T08:30:00.000Z",
+  "teacherId": "665f1c…", "teacherName": "Mona Adel", "createdAt": "2026-12-15T08:10:00.012Z", "updatedAt": "2026-12-15T08:10:00.012Z" }
+```
+
+Rules: `title` up to 80 characters, `classroom` up to 60, `description` up to 300, `durationMinutes` a whole number from 1 to 180.
+
+**Example: the board**
+
+```json
+GET /activities/board/Butterflies
+200
+{ "classroom": "Butterflies", "version": "6941b0…:1797323400000", "serverTime": "2026-12-15T08:17:13.000Z",
+  "current": { "_id": "6941b0…", "title": "Finger painting", "durationMinutes": 20, "endsAt": "2026-12-15T08:30:00.000Z", "…": "…" } }
+```
+
+When nothing is on, `current` is `null` and `version` is `none`.
+
+### 3.2 learning-service (port 4010)
+
+| Method and path | Who may call | What it does |
+| --- | --- | --- |
+| `GET /lessons/plan` | nobody (public) | today and the next 6 days, every class. No ids. Feeds the ISR page |
+| `GET /lessons` | admin, teacher | the 200 newest lessons |
+| `POST /lessons` | admin, teacher | plan a lesson |
+| `PATCH /lessons/:id` | admin, teacher | change the fields that are sent |
+| `DELETE /lessons/:id` | admin, teacher | delete a lesson |
+| `POST /grades` | admin, teacher | grade a child. Asks children-service first (section 8) |
+| `GET /grades` | admin, teacher | the 200 newest grades |
+| `GET /grades/child/:childId` | admin, teacher, parent (own child) | one child's grades. children-service decides whose child it is |
+| `DELETE /grades/:id` | admin, teacher | delete a grade |
+| `GET /health` | nobody (public) | as above |
+
+**Example: plan a lesson**
+
+```http
+POST /lessons
+Authorization: Bearer <teacher token>
+
+{ "classroom": "Butterflies", "day": "2026-12-16", "subject": "Science", "title": "What floats?", "description": "Bring an old plastic bottle" }
+```
+
+```json
+201
+{ "_id": "6941b2…", "classroom": "Butterflies", "day": "2026-12-16", "subject": "Science", "title": "What floats?",
+  "description": "Bring an old plastic bottle", "teacherId": "665f1c…", "teacherName": "Mona Adel", "createdAt": "…", "updatedAt": "…" }
+```
+
+**Example: the public plan**
+
+```json
+GET /lessons/plan
+200
+{ "from": "2026-12-15", "to": "2026-12-21",
+  "lessons": [ { "classroom": "Butterflies", "day": "2026-12-16", "subject": "Science", "title": "What floats?",
+                 "description": "Bring an old plastic bottle", "teacherName": "Mona Adel" } ] }
+```
+
+**Example: grade a child**
+
+```http
+POST /grades
+Authorization: Bearer <teacher token>
+
+{ "childId": "665f1c2e9b1e8a0012345678", "subject": "Drawing", "grade": "excellent", "note": "Lovely use of colours" }
+```
+
+```json
+201
+{ "_id": "6941b4…", "childId": "665f1c2e9b1e8a0012345678", "subject": "Drawing", "grade": "excellent", "note": "Lovely use of colours",
+  "teacherId": "665f1c…", "teacherName": "Mona Adel", "createdAt": "…", "updatedAt": "…" }
+```
+
+`grade` is `excellent`, `very good`, `good` or `needs practice`. Errors: `404` "Child not found", `403` "You can only see your own
+children", `503` children-service did not answer, `502` it answered with an error.
+
+---
+
+## 4. Database schemas
+
+One MongoDB cluster, one database per service. `_id` is made by MongoDB; `createdAt` and `updatedAt` are added automatically.
+
+### 4.1 `activities_db`, collection `activities` (`src/activities/schemas/activity.schema.ts`)
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `classroom` | String | required |
+| `title` | String | required |
+| `description` | String | default empty |
+| `durationMinutes` | Number | required, 1 to 180 |
+| `startedAt` | Date | required, set by the server |
+| `endsAt` | Date | required: `startedAt` + the duration. Ending early moves it to now |
+| `teacherId`, `teacherName` | String | who started it, from the login token |
+
+Index `{ classroom: 1, endsAt: -1 }`: every board asks "what is live in this class?".
+
+**There is no "live" field.** An activity is live while `endsAt` is in the future, so it finishes by itself and no timer has to
+run on the server. That also works when a free host puts the service to sleep.
+
+### 4.2 `learning_db`, collection `lessons` (`src/lessons/schemas/lesson.schema.ts`)
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `classroom` | String | required |
+| `day` | String | required, indexed, `2026-12-16`. Text and not a Date, so a time zone can never move it to another day |
+| `subject`, `title` | String | required |
+| `description` | String | default empty |
+| `teacherId`, `teacherName` | String | from the login token |
+
+### 4.3 `learning_db`, collection `grades` (`src/grades/schemas/grade.schema.ts`)
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `childId` | String | required, indexed. The child's `_id` in children-service |
+| `subject` | String | required |
+| `grade` | String | required, one of the four grades |
+| `note` | String | default empty |
+| `teacherId`, `teacherName` | String | from the login token |
+
+---
+
+## 5. The real-time feature: live classroom board (HTTP long polling)
+
+**What people see.** A screen in the classroom shows what the class is doing, in large letters, with a countdown. When a teacher
+starts another activity on any computer, the board changes at once, with no refresh. When the time is up, the activity leaves the
+board by itself.
+
+**Method: HTTP long polling.** The browser asks "tell me when the board is no longer version X". The server keeps that question
+open and answers the moment something changes, or after 25 seconds with "still the same". Then the browser asks again.
+
+**Why long polling:**
+
+- An activity changes a few times an hour. Asking every few seconds would bring nothing new almost every time; here a question
+  waits until there is something to say, and the board still changes at once.
+- The part that moves every second, the countdown, needs no server: the browser counts down to `endsAt`.
+- News only goes one way, to the board, so a two-way WebSocket connection is more than it needs.
+- Each question is a normal request with the normal login header, so it passes the gateway like every other one. When the network
+  drops, the next question repairs the board.
+
+Every teammate uses another method: Server-Sent Events (Shahd), WebSockets (Hala) and short polling (Ali).
+
+**How it works**
+
+```mermaid
+sequenceDiagram
+  actor T as Teacher
+  participant W as teacher/activities
+  participant S as activities-service
+  participant B as teacher/board
+  B->>S: GET /activities/board/Butterflies
+  S-->>B: at once: { version: "none", current: null }
+  B->>S: GET ...?after=none
+  Note over S: nothing changed, so the question waits
+  T->>W: Start "Finger painting", 20 minutes
+  W->>S: POST /activities
+  S->>S: end the class's old activity, save the new one, wake this class's boards
+  S-->>B: { version: "a1", current: { title, endsAt } }
+  S-->>W: 201
+  B->>S: GET ...?after=a1
+  Note over B: counts down by itself
+  Note over S: waits, at most 25 seconds each time, or until endsAt
+  S-->>B: the time is up: { version: "none", current: null }
+```
+
+(All calls go through the gateway; it is left out here.)
+
+Server: `ActivitiesService.nextBoard` in `services/activities-service/src/activities/activities.service.ts`, called by
+`ActivitiesController.board`. Browser: `useLiveBoard` in `frontend/src/features/activities/useLiveBoard.js`. Details that matter:
+
+- **No change is missed.** The server starts listening before it reads the database, and the browser sends the version it has. A
+  change between two questions gives another version, and then the answer comes at once.
+- **25 seconds** is shorter than the gateway's limit of 65, so a waiting question is never cut off.
+- **A wrong clock does not matter.** Each answer carries `serverTime`; the browser counts with the server's time.
+- **When the service is down** the last board stays, keeps counting and says "Reconnecting…". It tries again every 3 seconds.
+- Leaving the page or choosing another class cancels the waiting question, and the server stops waiting too.
+
+**How to test**
+
+1. Log in as a teacher and open **Live board**. Open **Activities** in a second window.
+2. Start an activity of 1 minute for the same class. It appears on the board at once and counts down.
+3. Wait: after one minute the board says "Nothing on right now".
+4. Open the browser's developer tools, **Network**: one `board/…?after=…` request is pending. It ends after 25 seconds, or at once
+   when you start or end an activity, and the next one begins.
+5. Stop activities-service: the badge says "Reconnecting…" and the countdown goes on. Start it again: "Live".
+
+Automated: the group "long polling" in `services/activities-service/test/activities.e2e-spec.ts` (6 tests).
+
+---
+
+## 6. Next.js pages
+
+| Page | Rendering | Why |
+| --- | --- | --- |
+| `/teacher/activities` | **CSR** | a tool behind a login: a form and a table that change with every click |
+| `/teacher/board` | **CSR** | long polling and the countdown only exist in the browser |
+| `/teacher/lessons` | **CSR** | add, edit and delete lessons and grades, with instant feedback |
+| `/parent/grades` | **SSR** (`dynamic = 'force-dynamic'`) | private and different for every parent. The server reads the HTTP-only login cookie and sends the page already filled in. Not logged in: `/login` |
+| `/parent/lessons` | **ISR** (`revalidate = 60`) | the same plan for every family, and it changes a few times a day. It is built once and rebuilt in the background at most every 60 seconds |
+| `/learning` | **SSG** (`dynamic = 'force-static'`) | plain text, built once |
+
+**Why the plan is public.** A page that is rebuilt in the background has no visitor and so no login. `GET /lessons/plan` therefore
+needs no token and holds nothing private: no ids and no children.
+
+`next build` confirms it: `/parent/lessons` 1m (ISR), `/parent/grades` ƒ (dynamic), the others ○ (static).
+
+### Screenshots
+
+Taken from the production build with all the services running and sample names.
+
+**Live board (CSR, long polling)**
+
+![Live board](screenshots/02-live-board-csr-long-polling.png)
+
+**Activities (CSR).** "Music and dance" was just started, so the class's earlier activity is finished.
+
+![Activities](screenshots/01-activities-csr.png)
+
+| Lessons (CSR) | Grades (CSR) |
+| --- | --- |
+| ![Lessons](screenshots/03-teacher-lessons-csr.png) | ![Grades](screenshots/04-teacher-grades-csr.png) |
+
+**A parent's grades page (SSR).** Only this parent's two children.
+
+![Parent grades](screenshots/05-parent-grades-ssr.png)
+
+**Lesson plan (ISR).** "Plan updated at" only changes when the page is rebuilt.
+
+![Lesson plan](screenshots/06-parent-lessons-isr.png)
+
+**How we learn (SSG)**
+
+![How we learn](screenshots/07-how-we-learn-ssg.png)
+
+On a phone (390 pixels wide):
+
+| Live board | Parent grades |
+| --- | --- |
+| ![Live board on a phone](screenshots/08-live-board-phone.png) | ![Grades on a phone](screenshots/09-parent-grades-phone.png) |
+
+---
+
+## 7. NestJS building blocks and where they are used
+
+Paths are inside `src/` of each service.
+
+| Block | activities-service | learning-service |
+| --- | --- | --- |
+| **Module** | `activities/activities.module.ts`, `common/common.module.ts`, `health/health.module.ts`, `app.module.ts` | `lessons/lessons.module.ts`, `grades/grades.module.ts`, `common/common.module.ts`, `health/health.module.ts`, `app.module.ts` |
+| **Controller** | `activities/activities.controller.ts`, `health/health.controller.ts` | `lessons/lessons.controller.ts`, `grades/grades.controller.ts`, `health/health.controller.ts` |
+| **Service** | `activities/activities.service.ts`, `health/health.service.ts` | `lessons/lessons.service.ts`, `grades/grades.service.ts`, `children-client/children.client.ts`, `health/health.service.ts` |
+| **DTO** | `activities/dto/start-activity.dto.ts` | `lessons/dto/create-lesson.dto.ts`, `lessons/dto/update-lesson.dto.ts` (`PartialType`), `grades/dto/create-grade.dto.ts` |
+| **Pipe** | global `ValidationPipe` in `common/common.module.ts`; `common/pipes/parse-object-id.pipe.ts` on `:id` | the same two |
+| **Guard** | `common/auth/jwt-auth.guard.ts` (valid token), `common/auth/roles.guard.ts` with `@Roles(...)` | the same two |
+| **Interceptor** | `common/interceptors/logging.interceptor.ts`: method, path, status and time | the same |
+| Exception filter | `common/filters/all-exceptions.filter.ts`: one error shape | the same |
+| Middleware | `common/middleware/request-id.middleware.ts`: `X-Request-Id` | the same |
+| Custom decorators | `@Roles`, `@CurrentUser`, `@Trim` (`common/trim.decorator.ts`: "   " counts as empty) | the same |
+| Schema | `activities/schemas/activity.schema.ts` | `lessons/schemas/lesson.schema.ts`, `grades/schemas/grade.schema.ts` |
+
+Order for each request: middleware → guards → interceptor → pipes → controller → service → MongoDB → interceptor. Any error goes to
+the exception filter. The guards come from the team's `services/_shared-auth`. The filter, interceptor, middleware, `:id` pipe and
+health check are the ones Hala wrote for children-service, so the team's services behave the same.
+
+---
+
+## 8. Integration with a teammate's service
+
+**learning-service asks Hala's children-service** before it saves or shows a child's grades.
+
+Why: a grade for a child who does not exist would never reach anyone, and a parent must never see another family's grades.
+learning-service does not know whose child it is, and keeps no copy that could become wrong.
+
+```mermaid
+sequenceDiagram
+  actor P as Parent
+  participant N as parent/grades (Next.js server)
+  participant G as api-gateway
+  participant L as learning-service (Eyad)
+  participant C as children-service (Hala)
+  P->>N: open Grades
+  N->>G: GET /children/parent/:parentId
+  G-->>N: this parent's children
+  N->>G: GET /grades/child/:childId (the parent's token)
+  G->>L: forwarded
+  L->>C: GET /children/:childId (the same token)
+  alt the parent's own child
+    C-->>L: 200
+    L-->>N: 200, the grades
+  else another family's child
+    C-->>L: 403
+    L-->>N: 403 "You can only see your own children"
+  end
+```
+
+| children-service answers | learning-service answers |
+| --- | --- |
+| `200` | the grades, or `201` after saving one |
+| `404` no such child | `404` "Child not found", nothing saved |
+| `403` not this parent's child | `403` "You can only see your own children" |
+| `401` | `401` |
+| another error | `502`, nothing saved or shown |
+| nothing within `CHILDREN_SERVICE_TIMEOUT_MS` | `503`, nothing saved or shown |
+
+The caller's own token is passed on, so children-service applies its own rules. When it does not answer, the grades stay hidden:
+waiting is better than showing them to the wrong parent.
+Code: `services/learning-service/src/children-client/children.client.ts`, used in `grades/grades.service.ts`.
+
+**Other connections.** The teacher pages read the classes from children-service, and the teacher's own class from Shahd's
+users-service (`frontend/src/features/activities/useClassrooms.js`).
+
+**How to test**
+
+1. As a teacher, open **Lessons**, **Grades**, and grade a child. Log in as that child's parent: the grade is on **Grades**.
+2. With the parent's token, call `GET /grades/child/<another child's id>`: `403`.
+3. Stop children-service and save a grade: `503`, nothing is saved.
+4. Automated: `services/learning-service/test/grades.e2e-spec.ts`, with a small fake children-service on a real port.
+
+---
+
+## 9. Deployment
+
+Status: **to be filled after the services go online.**
+
+| Part | Platform | Address |
+| --- | --- | --- |
+| Website (Next.js, shared) | Vercel | `https://<to be filled>` |
+| activities-service | Render (web service, free plan) | `https://<to be filled>` |
+| learning-service | Render (web service, free plan) | `https://<to be filled>` |
+| Databases | MongoDB Atlas, one database per service | not public |
+
+**Steps on Render.** New, Web Service, connect the repository, then for each service:
+
+| Setting | Value |
+| --- | --- |
+| Name | `wws-activities-service` / `wws-learning-service` |
+| Region, branch | Frankfurt, `main` |
+| Root directory | `services/activities-service` / `services/learning-service` |
+| Build command | `npm ci --include=dev && npm run build` |
+| Start command | `npm run start:prod` |
+| Health check path | `/health` |
+
+**Environment variables (names only; the values are kept out of the repository)**
+
+| Service | Variables |
+| --- | --- |
+| activities-service | `NODE_VERSION` (`22`), `MONGO_URI`, `JWT_SECRET`, `FRONTEND_ORIGIN` |
+| learning-service | the same, plus `CHILDREN_SERVICE_URL` and `CHILDREN_SERVICE_TIMEOUT_MS` (`60000` on Render) |
+| api-gateway (Shahd) | `ACTIVITIES_SERVICE_URL`, `LEARNING_SERVICE_URL` |
+
+Render sets `PORT` by itself. `JWT_SECRET` must be the same value in every service. On the free plan the first request after a quiet
+period takes up to a minute while a service wakes, so open the pages once before the discussion. An open board keeps
+activities-service awake.
+
+---
+
+## 10. How to run and test locally
+
+**Needs:** Node.js 22 or newer, and a MongoDB Atlas cluster (steps in `services/README.md`). users-service, auth-service,
+children-service and the gateway must run too, as in Shahd's and Hala's guides.
+
+**1. Settings.** In `services/activities-service` and `services/learning-service`: `copy .env.example .env`, then fill in `MONGO_URI`
+(databases `activities_db` and `learning_db`) and the team's `JWT_SECRET`. In `frontend/.env.local`:
+`NEXT_PUBLIC_API_URL=http://localhost:4000`.
+
+**2. Install and start** (one terminal each):
+
+```
+cd services\activities-service && npm install && npm run start:dev    (port 4009)
+cd services\learning-service && npm install && npm run start:dev      (port 4010)
+cd services\api-gateway && npm install && npm run start:dev           (port 4000)
+cd frontend && npm install && npm run dev                             (port 3000)
+```
+
+`http://localhost:4009/health` and `http://localhost:4010/health` should show `{"status":"ok"}`.
+
+**3. Try it:**
+
+1. As the admin, add a parent, a teacher with a class, and a child of that parent.
+2. As the teacher, do the board test in section 5.
+3. As the teacher, open **Lessons**, plan a lesson for today, then switch to **Grades** and grade the child.
+4. As the parent, open **Grades** (SSR) and **Lesson plan** (ISR: with `npm run build` and `npm run start` a new lesson can take a
+   minute and one more refresh).
+5. Open `http://localhost:3000/learning` (SSG), no login needed.
+
+**4. Automated tests** (no database or other services needed):
+
+| Folder | Command | Tests |
+| --- | --- | --- |
+| `services/activities-service` | `npm test` | 26 |
+| `services/learning-service` | `npm test` | 23 |
+| `services/api-gateway` | `npm run test:e2e` | 20, one of them for `/lessons` and `/grades` |
+| `frontend` | `npm run build` | all pages build |
+
+### Known limits
+
+- A grade cannot be edited: delete it and add it again.
+- Any teacher can start or end an activity in any class, so a substitute teacher can help.
+- The service wakes waiting boards from its own memory. That is right for one running copy (as on Render's free plan); several
+  copies would need a shared channel such as Redis. Even then a board is at most 25 seconds late.
+- The text on `/learning` is an example until the nursery confirms it.
+
+### Still to add after deployment
+
+- The addresses in section 9.

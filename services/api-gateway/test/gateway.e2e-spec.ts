@@ -136,6 +136,13 @@ describe('api-gateway (HTTP, stand-in services)', () => {
     expect(res.body.message).toMatch(/users-service is not reachable/);
   });
 
+  it('/lessons and /grades both go to learning-service', async () => {
+    for (const path of ['/lessons/plan', '/grades']) {
+      const res = await request(server()).get(path).expect(502); // switched off in this test
+      expect(res.body.message).toMatch(/learning-service is not reachable/);
+    }
+  });
+
   it('unknown addresses are 404 in the usual error shape', async () => {
     const res = await request(server()).get('/nothing-here').expect(404);
     expect(res.body).toMatchObject({ statusCode: 404, path: '/nothing-here' });

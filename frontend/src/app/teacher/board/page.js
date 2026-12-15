@@ -1,7 +1,6 @@
-'use client';
+import BoardPage from '@/features/activities/BoardPage';
 
-import ComingSoon from '@/components/ComingSoon';
-
+// CSR: the board always has one question waiting at activities-service (long polling).
 export default function Page() {
-  return <ComingSoon title="Live classroom board" owner="Member 5" service="activities-service" mode="CSR" />;
+  return <BoardPage />;
 }
