@@ -237,6 +237,16 @@ run on the server. That also works when a free host puts the service to sleep.
 | `note` | String | default empty |
 | `teacherId`, `teacherName` | String | from the login token |
 
+### 4.4 The collections in MongoDB Atlas
+
+Sample data saved through the gateway on 15 December 2026.
+
+![activities_db, collection activities](screenshots/14-atlas-activities.jpg)
+
+![learning_db, collection lessons](screenshots/16-atlas-lessons.jpg)
+
+![learning_db, collection grades](screenshots/15-atlas-grades.jpg)
+
 ---
 
 ## 5. The real-time feature: live classroom board (HTTP long polling)
@@ -616,4 +626,3 @@ RUN  v4.1.12 services/learning-service
 ### Still to add after deployment
 
 - The addresses in section 9.
-- Screenshots of the MongoDB Atlas collections (`activities_db`, `learning_db`).
