@@ -1,0 +1,14 @@
+{
+  "name": "ali-verification-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Scripts that check meals-service and naps-service against the running application (real-time, integration). Not part of any service.",
+  "scripts": {
+    "realtime": "node realtime-check.mjs",
+    "realtime:resilience": "node realtime-resilience-check.mjs",
+    "integration": "node integration-check.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}
