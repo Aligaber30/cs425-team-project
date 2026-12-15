@@ -6,7 +6,7 @@ check-out, and sends it live to the staff and the child's parent.
 It replaces the old Express files `models/attendance.js`, `controllers/attendance.js`
 and `routers/attendance.js`.
 
-- **Owner:** Hala Mohamed (Member 2)
+- **Owner:** Hala Mohammed (Member 2)
 - **Port:** 4004
 - **Stack:** NestJS 12 (ES modules), Mongoose 9, MongoDB Atlas (its own database, `attendance-service`), socket.io
 - **Calls:** children-service `GET /children/code/:code` (the scan) and `GET /children/:id` (a parent's access)

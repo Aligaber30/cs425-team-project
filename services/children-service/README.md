@@ -3,10 +3,11 @@
 Stores the nursery's children: name, age, class, parent and the QR code each child carries.
 It replaces the old Express files `models/child.js`, `controllers/child.js` and `routers/child.js`.
 
-- **Owner:** Hala Mohamed (Member 2)
+- **Owner:** Hala Mohammed (Member 2)
 - **Port:** 4003
 - **Stack:** NestJS 12 (ES modules), Mongoose 9, MongoDB Atlas (its own database, `children-service`)
-- **Called by:** the frontend pages `admin/children` and `parent/children`, and attendance-service when a QR code is scanned
+- **Calls:** users-service `GET /users/:id` (Shahd) to check that a new child's `parentId` is a parent account
+- **Called by:** the frontend pages `admin/children` and `parent/children`, attendance-service when a QR code is scanned, and users-service before it deletes a parent
 
 ## Routes and who may call them
 
@@ -35,11 +36,12 @@ Every `/children` route needs a login token from auth-service in the header
 
 | Status | When |
 | --- | --- |
-| 400 | invalid body (messages joined with `; `) or a malformed id such as `/children/abc` |
+| 400 | invalid body (messages joined with `; `), a malformed id such as `/children/abc`, or a `parentId` that is not a parent account |
 | 401 | no token, a token signed with another secret, or an expired token |
 | 403 | the role may not call the route, or a parent asks for someone else's child |
 | 404 | no child with that id or code |
 | 409 | a child with that `code` already exists |
+| 502 / 503 | users-service answered with an error / did not answer in time (parent check) |
 | 503 | `/health` only: MongoDB is not connected or did not answer within 2 seconds |
 
 **A child**
@@ -61,6 +63,23 @@ Every `/children` route needs a login token from auth-service in the header
 `code`, `name`, `age` (whole number 1 to 6), `parentId` and `classroom` are required to create a child;
 `photoUrl` is optional. `PATCH` accepts any of these fields. `code` is unique.
 
+### The parent check (users-service)
+
+When `USERS_SERVICE_URL` is set, `POST /children`, and `PATCH /children/:id` when it changes `parentId`,
+first ask users-service `GET /users/:parentId` with the admin's own token. Nothing is saved unless the
+answer is an account with the role `parent`.
+
+| users-service answers | children-service answers |
+| --- | --- |
+| an account with role `parent` | carries on (201 / 200) |
+| an account with another role | `400 parentId ... is a teacher account, not a parent` |
+| 404, or 400 (not an account id) | `400 No parent account with id ...` |
+| 401 / 403 | the same status |
+| no answer within `USERS_SERVICE_TIMEOUT_MS` | `503` |
+| anything else | `502` |
+
+Without `USERS_SERVICE_URL` the check is off, so the service still runs on its own.
+
 ## Environment variables
 
 Copy `.env.example` to `.env` and fill in real values. `.env` is never committed.
@@ -71,6 +90,8 @@ Copy `.env.example` to `.env` and fill in real values. `.env` is never committed
 | `MONGO_URI` | MongoDB Atlas connection string for this service's own database |
 | `FRONTEND_ORIGIN` | websites allowed to call this service from a browser, comma separated (default `http://localhost:3000`) |
 | `JWT_SECRET` | must be exactly the same secret as auth-service's `JWT_SECRET`; the service will not start without it |
+| `USERS_SERVICE_URL` | optional, where users-service runs, e.g. `http://localhost:4002`. Switches the parent check on |
+| `USERS_SERVICE_TIMEOUT_MS` | optional, how long the parent check waits (default `5000`; use `60000` on Render's free plan) |
 
 ## Run it
 
@@ -132,6 +153,7 @@ src/
   main.ts                    starts the app, CORS from FRONTEND_ORIGIN
   app.module.ts              config, MongoDB, JWT, modules
   children/                  controller, service, schema, DTOs, parent ownership rule
+  users-client/              UsersClient: the parent check against users-service
   health/                    GET /health
   common/
     auth/                    JwtAuthGuard, RolesGuard, @Roles, @CurrentUser

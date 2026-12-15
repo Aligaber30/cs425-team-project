@@ -1,4 +1,5 @@
 import { INestApplication, Logger } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -47,11 +48,18 @@ export function createFakeConnection() {
 // Builds the app the same way AppModule and main.ts do (same CommonModule,
 // ChildrenModule, guards, JWT checking and CORS settings), except there is no .env
 // and no MongoDB: the Child model and the connection are in-memory fakes.
-export async function createTestApp() {
+// options.usersServiceUrl switches on the parent check against a fake users-service;
+// without it the check is off, as when USERS_SERVICE_URL is not set.
+export async function createTestApp(options: { usersServiceUrl?: string } = {}) {
   const fakeModel = createFakeChildModel();
   const fakeConnection = createFakeConnection();
   const moduleRef = await Test.createTestingModule({
     imports: [
+      ConfigModule.forRoot({
+        isGlobal: true,
+        ignoreEnvFile: true,
+        load: [() => ({ USERS_SERVICE_URL: options.usersServiceUrl })],
+      }),
       JwtModule.register({ global: true, secret: TEST_JWT_SECRET }),
       CommonModule,
       ChildrenModule,
