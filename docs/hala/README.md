@@ -4,12 +4,30 @@ Two NestJS microservices and five Next.js pages for the WWS Nursery. A teacher s
 child's QR card; attendance-service asks children-service who the child is, records the
 check-in or pick-up, and pushes it live to the staff and to that child's parent.
 
+| File | What is in it |
+| --- | --- |
+| [children-and-attendance-design.md](children-and-attendance-design.md) | why two services, the QR scan, who may see what, error handling, the live feed, why each page uses its rendering method, NestJS building blocks, tests |
+| [api-reference.md](api-reference.md) | every route of both services with who may call it, inputs, answers and errors, plus the live feed and environment variables |
+| [diagrams.md](diagrams.md) | system diagram, the QR scan and live update, parent access check, scan rules, how each page is rendered |
+| [screenshots.md](screenshots.md) | every page as it looks, desktop and phone |
+| [deployment.md](deployment.md) | step-by-step Render guide for both services |
+
 | Part | Where | Port |
 | --- | --- | --- |
 | children-service | [`services/children-service`](../../services/children-service/README.md) | 4003 |
 | attendance-service | [`services/attendance-service`](../../services/attendance-service/README.md) | 4004 |
-| Pages | `frontend/src/app/{admin/children, teacher/scan, parent/children, parent/attendance, attendance-rules}` and `frontend/src/features/{children, attendance}` | 3000 |
-| Deployment guide | [deployment.md](deployment.md) | |
+| Pages | `frontend/src/app/{admin/children, teacher/scan, parent/children, parent/attendance, attendance-rules}` | 3000 |
+| Page components | `frontend/src/features/children`, `frontend/src/features/attendance` | |
+
+## What I was asked to build, and where it is
+
+| Requirement | Where |
+| --- | --- |
+| At least 2 NestJS microservices | `services/children-service`, `services/attendance-service`, each with its own database |
+| One real-time feature, different from teammates | live attendance feed over WebSocket (socket.io), event `attendance:update` |
+| CSR, SSR, SSG and ISR pages | `admin/children`, `teacher/scan` (CSR), `parent/children` (SSR), `attendance-rules` (SSG), `parent/attendance` (ISR) |
+| NestJS building blocks | table below, and in each service README |
+| Tests | children-service 95 unit + 43 e2e, attendance-service 95 unit + 40 e2e |
 
 ## How it fits together
 
@@ -116,11 +134,8 @@ See [deployment.md](deployment.md). Live URLs:
 
 ## Screenshots
 
-Taken against the real services with test data (deleted afterwards).
+All eight are in [screenshots.md](screenshots.md). The two that show the real-time feature:
 
 | | |
 | --- | --- |
-| ![Teacher QR scan with live update](screenshots/03-teacher-scan-csr-live.png) **teacher/scan (CSR)**: a scan, the live toast and today's list | ![Parent attendance](screenshots/06-parent-attendance-isr-live.png) **parent/attendance (ISR + live)**: nursery numbers, the child's history and a live pick-up message |
-| ![Admin children](screenshots/01-admin-children-csr.png) **admin/children (CSR)** | ![QR card](screenshots/02-admin-child-qr-card.png) **QR card** ready to print |
-| ![Parent children](screenshots/04-parent-children-ssr.png) **parent/children (SSR)** | ![Attendance rules](screenshots/05-attendance-rules-ssg.png) **attendance-rules (SSG)** |
-| ![Teacher scan on a phone](screenshots/07-teacher-scan-phone.png) **teacher/scan on a phone** | ![Parent attendance on a phone](screenshots/08-parent-attendance-phone.png) **parent/attendance on a phone** |
+| ![Teacher QR scan with live update](screenshots/03-teacher-scan-csr-live.png) **teacher/scan (CSR)**: a scan, the live message and today's list | ![Parent attendance](screenshots/06-parent-attendance-isr-live.png) **parent/attendance (ISR + live)**: nursery numbers, the child's history and a live pick-up message |
