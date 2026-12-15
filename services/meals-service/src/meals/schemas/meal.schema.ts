@@ -35,6 +35,12 @@ export class Meal {
   // Name of the teacher who logged it (from the login token).
   @Prop({ required: true, trim: true })
   recordedBy: string;
+
+  // Deleting a meal only sets this time (it changes updatedAt too). The parent's page asks "what changed since
+  // my last answer?", so a deleted meal is sent once more with deletedAt set and the page can remove it.
+  // Every other read leaves deleted meals out.
+  @Prop({ type: Date, default: null })
+  deletedAt: Date | null;
 }
 
 export const MealSchema = SchemaFactory.createForClass(Meal);

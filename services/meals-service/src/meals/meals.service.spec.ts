@@ -11,10 +11,9 @@ function setup() {
   const model = {
     create: vi.fn(async (d: object) => d),
     find: vi.fn(() => ({ sort, exec })),
-    findByIdAndUpdate: vi.fn(() => ({ exec: vi.fn().mockResolvedValue(null) })),
-    findByIdAndDelete: vi.fn(() => ({ exec: vi.fn().mockResolvedValue(null) })),
+    findOneAndUpdate: vi.fn(() => ({ exec: vi.fn().mockResolvedValue(null) })),
   };
-  const children = { findById: vi.fn().mockResolvedValue({ _id: 'c1' }) };
+  const children = { requireChild: vi.fn().mockResolvedValue({ _id: 'c1' }) };
   const service = new MealsService(model as never, children as never);
   return { service, model, children, exec };
 }
@@ -27,7 +26,7 @@ describe('MealsService', () => {
       teacher,
       'Bearer x',
     );
-    expect(children.findById).toHaveBeenCalledWith('c1', 'Bearer x');
+    expect(children.requireChild).toHaveBeenCalledWith('c1', 'Bearer x');
     expect(model.create).toHaveBeenCalledWith(
       expect.objectContaining({ recordedBy: 'Miss Noor', notes: '', eatenAt: expect.any(Date) }),
     );
@@ -35,7 +34,7 @@ describe('MealsService', () => {
 
   it('does not save a meal when children-service refuses the child', async () => {
     const { service, children, model } = setup();
-    children.findById.mockRejectedValue(new NotFoundException('Child not found'));
+    children.requireChild.mockRejectedValue(new NotFoundException('Child not found'));
     await expect(
       service.create({ childId: 'zz', mealType: 'snack', food: 'Apple', amount: 'some' }, teacher),
     ).rejects.toThrow(NotFoundException);
@@ -44,7 +43,7 @@ describe('MealsService', () => {
 
   it('asks children-service for a parent, and passes its 403 on', async () => {
     const { service, children, model } = setup();
-    children.findById.mockRejectedValue(new ForbiddenException());
+    children.requireChild.mockRejectedValue(new ForbiddenException());
     await expect(service.findByChild('c1', parent, 'Bearer p')).rejects.toThrow(ForbiddenException);
     expect(model.find).not.toHaveBeenCalled();
   });
@@ -53,7 +52,7 @@ describe('MealsService', () => {
     const { service, children, model } = setup();
     const since = new Date('2026-12-14T08:00:00Z');
     await service.findByChild('c1', teacher, 'Bearer t', undefined, since);
-    expect(children.findById).not.toHaveBeenCalled();
+    expect(children.requireChild).not.toHaveBeenCalled();
     expect(model.find).toHaveBeenCalledWith({ childId: 'c1', updatedAt: { $gt: since } });
   });
 
@@ -62,6 +61,25 @@ describe('MealsService', () => {
     exec.mockResolvedValue([{ mealType: 'lunch' }, { mealType: 'lunch' }, { mealType: 'snack' }]);
     const s = await service.summary(new Date(2026, 11, 14, 10));
     expect(s).toMatchObject({ date: '2026-12-14', breakfast: 0, lunch: 2, snack: 1, total: 3 });
+  });
+
+  it('filters by meal type for the list and for a child', async () => {
+    const { service, model } = setup();
+    await service.findAll(undefined, 'lunch');
+    expect(model.find).toHaveBeenLastCalledWith({ deletedAt: null, mealType: 'lunch' });
+    await service.findByChild('c1', teacher, 'Bearer t', undefined, undefined, 'snack');
+    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', deletedAt: null, mealType: 'snack' });
+  });
+
+  it('deleting only sets deletedAt, so the parent\'s page can still hear about it with ?since', async () => {
+    const { service, model } = setup();
+    model.findOneAndUpdate.mockReturnValueOnce({ exec: vi.fn().mockResolvedValue({ _id: 'm1', deletedAt: new Date() }) });
+    await service.remove('665f1c2e9b1e8a0012345678');
+    expect(model.findOneAndUpdate).toHaveBeenCalledWith({ _id: '665f1c2e9b1e8a0012345678', deletedAt: null }, { deletedAt: expect.any(Date) }, { returnDocument: 'after' });
+    await service.findByChild('c1', teacher, 'Bearer t', undefined, new Date('2026-12-14T08:00:00Z'));
+    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', updatedAt: { $gt: new Date('2026-12-14T08:00:00Z') } }); // no deletedAt filter
+    await service.findByChild('c1', teacher, 'Bearer t');
+    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', deletedAt: null });
   });
 
   it('answers 404 when changing or deleting an unknown meal', async () => {

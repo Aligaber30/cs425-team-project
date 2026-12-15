@@ -1,11 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { ChildrenClient } from '../children-client/children.client.js';
+import { ChildrenDirectory } from '../children-directory/children-directory.service.js';
 import type { AuthUser } from '../common/auth/jwt-auth.guard.js';
 import { CreateMealDto } from './dto/create-meal.dto.js';
 import { UpdateMealDto } from './dto/update-meal.dto.js';
-import { Meal } from './schemas/meal.schema.js';
+import { Meal, type MealType } from './schemas/meal.schema.js';
 
 export interface MenuSummary {
   date: string; // YYYY-MM-DD in the server's time zone
@@ -32,14 +32,17 @@ export function dayRange(day: Date): { start: Date; end: Date } {
 export class MealsService {
   constructor(
     @InjectModel(Meal.name) private readonly mealModel: Model<Meal>,
-    private readonly children: ChildrenClient,
+    private readonly children: ChildrenDirectory,
   ) {}
 
   // A teacher logs a meal. children-service must know the child (404 if not).
   async create(dto: CreateMealDto, user: AuthUser, authorization?: string) {
-    await this.children.findById(dto.childId, authorization);
+    await this.children.requireChild(dto.childId, authorization);
     return this.mealModel.create({
-      ...dto,
+      childId: dto.childId,
+      mealType: dto.mealType,
+      food: dto.food,
+      amount: dto.amount,
       notes: dto.notes ?? '',
       eatenAt: dto.eatenAt ?? new Date(),
       recordedBy: user.name,
@@ -47,23 +50,28 @@ export class MealsService {
   }
 
   // Newest first. With a day, only that day's meals.
-  findAll(day?: Date) {
-    const filter = day ? { eatenAt: { $gte: dayRange(day).start, $lte: dayRange(day).end } } : {};
+  findAll(day?: Date, mealType?: MealType) {
+    const filter: Record<string, unknown> = { deletedAt: null };
+    if (day) filter.eatenAt = { $gte: dayRange(day).start, $lte: dayRange(day).end };
+    if (mealType) filter.mealType = mealType;
     return this.mealModel.find(filter).sort({ eatenAt: -1 }).exec();
   }
 
   // One child's meals, newest first.
   //   day   -> only that day (the parent's page uses today)
-  //   since -> only meals logged or changed after that moment (the page's short polling: "anything new?")
+  //   since -> only meals logged, changed or DELETED after that moment (the page's short polling:
+  //            "anything new?"). Deleted meals come back with deletedAt set, so the page can remove them.
   // A parent may only see their own child: children-service is asked with the parent's own
   // token and answers 403 for someone else's child, 404 for an unknown one.
-  async findByChild(childId: string, user: AuthUser, authorization?: string, day?: Date, since?: Date) {
+  async findByChild(childId: string, user: AuthUser, authorization?: string, day?: Date, since?: Date, mealType?: MealType) {
     if (user.role === 'parent') {
-      await this.children.findById(childId, authorization);
+      await this.children.requireChild(childId, authorization);
     }
     const filter: Record<string, unknown> = { childId };
+    if (!since) filter.deletedAt = null; // without ?since a deleted meal is simply not there
     if (day) filter.eatenAt = { $gte: dayRange(day).start, $lte: dayRange(day).end };
     if (since) filter.updatedAt = { $gt: since };
+    if (mealType) filter.mealType = mealType;
     return this.mealModel.find(filter).sort({ eatenAt: -1 }).exec();
   }
 
@@ -71,7 +79,7 @@ export class MealsService {
   // parent/meals page can be rebuilt every 60 seconds (ISR).
   async summary(now = new Date()): Promise<MenuSummary> {
     const { start, end } = dayRange(now);
-    const meals = await this.mealModel.find({ eatenAt: { $gte: start, $lte: end } }).exec();
+    const meals = await this.mealModel.find({ deletedAt: null, eatenAt: { $gte: start, $lte: end } }).exec();
     const count = (type: Meal['mealType']) => meals.filter((m) => m.mealType === type).length;
     const pad = (n: number) => String(n).padStart(2, '0');
     return {
@@ -86,14 +94,17 @@ export class MealsService {
 
   async update(id: string, dto: UpdateMealDto) {
     const meal = await this.mealModel
-      .findByIdAndUpdate(id, dto, { returnDocument: 'after', runValidators: true })
+      .findOneAndUpdate({ _id: id, deletedAt: null }, dto, { returnDocument: 'after', runValidators: true })
       .exec();
     if (!meal) throw new NotFoundException(MEAL_NOT_FOUND);
     return meal;
   }
 
+  // Soft delete: the meal stays in the database with deletedAt set (see the schema). Deleting twice is a 404.
   async remove(id: string) {
-    const meal = await this.mealModel.findByIdAndDelete(id).exec();
+    const meal = await this.mealModel
+      .findOneAndUpdate({ _id: id, deletedAt: null }, { deletedAt: new Date() }, { returnDocument: 'after' })
+      .exec();
     if (!meal) throw new NotFoundException(MEAL_NOT_FOUND);
     return meal;
   }
