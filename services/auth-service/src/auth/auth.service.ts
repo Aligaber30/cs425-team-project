@@ -32,7 +32,7 @@ export class AuthService {
       throw new ForbiddenException('Your registration request is still waiting for admin approval');
     }
     if (status === 'rejected') {
-      throw new ForbiddenException('Your registration request was rejected. Please contact the administrator');
+      throw new ForbiddenException('Your registration request was rejected. Choose "Request rejected? See why and resubmit" below to correct it');
     }
     throw new UnauthorizedException('Incorrect email or password');
   }

@@ -55,6 +55,9 @@ export default function LoginForm() {
         <p className="form-foot">
           New here? <Link href="/signup">Request an account</Link>
         </p>
+        <p className="form-foot">
+          Request rejected? <Link href="/resubmit">See why and resubmit</Link>
+        </p>
       </form>
     </div>
   );

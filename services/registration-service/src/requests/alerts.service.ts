@@ -2,11 +2,11 @@ import { Injectable, MessageEvent, OnModuleDestroy } from '@nestjs/common';
 import { interval, map, merge, Observable, Subject, takeUntil } from 'rxjs';
 
 export interface RequestAlert {
-  type: 'request.created' | 'request.updated';
+  type: 'request.created' | 'request.updated' | 'request.resubmitted';
   request: Record<string, unknown>;
 }
 
-// The live alert for admins. Whenever a sign-up request is created or reviewed, an event is
+// The live alert for admins. Whenever a sign-up request is created, reviewed or resubmitted, an event is
 // pushed to every admin who has the stream open (Server-Sent Events, one-way, server to browser).
 @Injectable()
 export class AlertsService implements OnModuleDestroy {

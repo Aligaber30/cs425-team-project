@@ -24,11 +24,17 @@ import { Roles } from '../common/roles.decorator';
 import { RolesGuard } from '../common/roles.guard';
 import { AlertsService } from './alerts.service';
 import { ApproveRequestDto } from './dto/approve-request.dto';
+import { LookupRequestDto } from './dto/lookup-request.dto';
 import { RegisterDto } from './dto/register.dto';
-import { RequestsService } from './requests.service';
+import { RejectRequestDto } from './dto/reject-request.dto';
+import { ResubmitDto } from './dto/resubmit.dto';
+import { RequestsService, type Reviewer } from './requests.service';
 import type { RequestStatus } from './schemas/registration-request.schema';
 
 const STATUSES: RequestStatus[] = ['pending', 'approved', 'rejected'];
+
+// The admin's id and name come from the verified login token; they are saved with the decision.
+const toReviewer = (admin: AuthUser): Reviewer => ({ id: admin.sub, name: admin.name });
 
 // Sign-up requests: anyone can ask for an account, admins review the requests.
 @ApiTags('registrations (sign-up requests)')
@@ -46,6 +52,28 @@ export class RequestsController {
     const request = await this.requests.register(dto);
     return {
       message: 'Request sent. An administrator will review it shortly.',
+      pending: true,
+      request,
+    };
+  }
+
+  // Public, but only for someone who knows the email and password of the request: "what happened to my request?"
+  // For a rejected request it includes the reason, so the applicant can fix it.
+  @Post('status')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } }) // slows down password guessing
+  lookup(@Body() dto: LookupRequestDto) {
+    return this.requests.lookup(dto);
+  }
+
+  // A rejected applicant corrects their details and sends the request again (back to "pending", admins are alerted).
+  @Post('resubmit')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async resubmit(@Body() dto: ResubmitDto) {
+    const request = await this.requests.resubmit(dto);
+    return {
+      message: 'Request sent again. An administrator will review it shortly.',
       pending: true,
       request,
     };
@@ -77,16 +105,16 @@ export class RequestsController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  approve(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: ApproveRequestDto, @CurrentUser('sub') adminId: string) {
-    return this.requests.approve(id, dto, adminId);
+  approve(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: ApproveRequestDto, @CurrentUser() admin: AuthUser) {
+    return this.requests.approve(id, dto, toReviewer(admin));
   }
 
   @Patch(':id/reject')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  reject(@Param('id', ParseObjectIdPipe) id: string, @CurrentUser('sub') adminId: string) {
-    return this.requests.reject(id, adminId);
+  reject(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: RejectRequestDto, @CurrentUser() admin: AuthUser) {
+    return this.requests.reject(id, dto, toReviewer(admin));
   }
 
   @Delete(':id')
