@@ -1,141 +1,492 @@
-# Hala Mohamed (Member 2): children, attendance and QR check-in
+# Documentation: Hala Mohammed (Member 2)
 
-Two NestJS microservices and five Next.js pages for the WWS Nursery. A teacher scans a
-child's QR card; attendance-service asks children-service who the child is, records the
-check-in or pick-up, and pushes it live to the staff and to that child's parent.
+CS425 Service-Oriented Computing, MSA University. Team project: the **WWS Nursery** website.
+This document covers my part, in the ten points the project brief asks for.
 
-| File | What is in it |
+My part is two NestJS microservices (`children-service` and `attendance-service`), the live attendance feed
+(WebSockets with socket.io), QR check-in and pick-up, and five website pages: `admin/children`, `teacher/scan`,
+`parent/children`, `parent/attendance` and `attendance-rules`.
+
+| # | Point |
 | --- | --- |
-| [children-and-attendance-design.md](children-and-attendance-design.md) | why two services, the QR scan, who may see what, error handling, the live feed, why each page uses its rendering method, NestJS building blocks, tests |
-| [api-reference.md](api-reference.md) | every route of both services with who may call it, inputs, answers and errors, plus the live feed and environment variables |
-| [diagrams.md](diagrams.md) | system diagram, the QR scan and live update, parent access check, scan rules, how each page is rendered |
-| [screenshots.md](screenshots.md) | every page as it looks, desktop and phone |
-| [deployment.md](deployment.md) | step-by-step Render guide for both services |
+| 1 | [Overview of the services](#1-overview-of-the-services) |
+| 2 | [Architecture diagram](#2-architecture-diagram) |
+| 3 | [Endpoints, with request and response examples](#3-endpoints) |
+| 4 | [Database schemas](#4-database-schemas) |
+| 5 | [The real-time feature](#5-the-real-time-feature-live-attendance-feed-websockets) |
+| 6 | [Next.js pages and how each is rendered](#6-nextjs-pages) |
+| 7 | [Where each NestJS building block is used](#7-nestjs-building-blocks-and-where-they-are-used) |
+| 8 | [Integration with a teammate's service](#8-integration-with-a-teammates-service) |
+| 9 | [Deployment](#9-deployment) |
+| 10 | [How to run and test locally](#10-how-to-run-and-test-locally) |
 
-| Part | Where | Port |
-| --- | --- | --- |
-| children-service | [`services/children-service`](../../services/children-service/README.md) | 4003 |
-| attendance-service | [`services/attendance-service`](../../services/attendance-service/README.md) | 4004 |
-| Pages | `frontend/src/app/{admin/children, teacher/scan, parent/children, parent/attendance, attendance-rules}` | 3000 |
-| Page components | `frontend/src/features/children`, `frontend/src/features/attendance` | |
+---
 
-## What I was asked to build, and where it is
+## 1. Overview of the services
 
-| Requirement | Where |
-| --- | --- |
-| At least 2 NestJS microservices | `services/children-service`, `services/attendance-service`, each with its own database |
-| One real-time feature, different from teammates | live attendance feed over WebSocket (socket.io), event `attendance:update` |
-| CSR, SSR, SSG and ISR pages | `admin/children`, `teacher/scan` (CSR), `parent/children` (SSR), `attendance-rules` (SSG), `parent/attendance` (ISR) |
-| NestJS building blocks | table below, and in each service README |
-| Tests | children-service 95 unit + 43 e2e, attendance-service 95 unit + 40 e2e |
+| Service | Port | Database | Owner | What it does |
+| --- | --- | --- | --- | --- |
+| `children-service` | 4003 | `children-service` | **Hala** | Owns the children: name, age, class, parent and the QR `code` each child carries. Admins manage children; teachers read all; a parent reads only their own. |
+| `attendance-service` | 4004 | `attendance-service` | **Hala** | Owns the daily records: check-in, pick-up, present or absent. Handles the QR scan and pushes every check-in and pick-up live to the staff and to that child's parent. |
 
-## How it fits together
+The folders are `services/children-service` and `services/attendance-service`. My page code is in
+`frontend/src/app/{admin/children, teacher/scan, parent/children, parent/attendance, attendance-rules}` and
+`frontend/src/features/{children, attendance}`.
+
+**Why two services.** Children and attendance change for different reasons and at different rates: a child is added
+once a year, attendance is written twice a day per child. Kept apart, a busy morning of scans never touches the
+children data, and either service can be restarted or redeployed alone.
+
+**No shared database.** attendance-service stores only the child's id (`childId`). When it needs to know who a child
+is, it asks children-service over HTTP. In the same way children-service stores only the parent's id and asks
+users-service whether it is a real parent (section 8).
+
+A **login token** is the team's JWT with `{ sub, role, name }`, made by auth-service. Both of my services check it with
+the shared `JWT_SECRET`, so they never call auth-service to know who a person is.
+
+---
+
+## 2. Architecture diagram
 
 ```mermaid
 flowchart LR
-  subgraph Browser
-    A[admin/children<br/>CSR]
-    T[teacher/scan<br/>CSR]
-    PC[parent/children<br/>SSR]
-    PA[parent/attendance<br/>ISR + live]
-    R[attendance-rules<br/>SSG]
+  subgraph Browser["Browser (Next.js website)"]
+    A["admin/children<br/>CSR"]
+    T["teacher/scan<br/>CSR"]
+    PC["parent/children<br/>SSR"]
+    PA["parent/attendance<br/>ISR + live"]
+    R["attendance-rules<br/>SSG"]
   end
-  GW[API Gateway :4000<br/>Shahd]
-  CS[children-service :4003]
-  AS[attendance-service :4004]
-  CDB[(MongoDB<br/>children-service)]
-  ADB[(MongoDB<br/>attendance-service)]
-  US[users-service<br/>Shahd]
+  G["api-gateway :4000"]
+  C["children-service :4003<br/>Hala"]
+  AT["attendance-service :4004<br/>Hala"]
+  U["users-service :4002<br/>Shahd"]
+  CDB[("children-service<br/>database")]
+  ADB[("attendance-service<br/>database")]
 
-  A & T & PC & PA -->|HTTP + login token| GW
-  T & PA <-->|WebSocket /socket.io<br/>attendance:update| GW
-  GW --> CS & AS
-  AS -->|HTTP: GET /children/code/:code<br/>GET /children/:id| CS
-  US -->|HTTP: does this parent still have children?| CS
-  CS --- CDB
-  AS --- ADB
+  A & T & PC & PA -->|"HTTP + login token"| G
+  T & PA <-.->|"WebSocket /socket.io<br/>attendance:update"| G
+  G -->|/children| C
+  G -->|"/attendance and /socket.io"| AT
+  AT -->|"who is this child?<br/>GET /children/code/:code, /children/:id"| C
+  C ==>|"is this parentId a parent?<br/>GET /users/:id (my integration)"| U
+  U -->|"does this parent still have children?<br/>(Shahd's integration)"| C
+  C --- CDB
+  AT --- ADB
 ```
 
-## The grading criteria, and where each one is in my part
+**A QR scan and its live update, step by step:**
 
-### Microservices (25)
-- **Two independent services**, each a separate NestJS app with its own `package.json`, port, `.env`
-  and **its own database** (`children-service` and `attendance-service` on MongoDB Atlas).
-- **Services talk over HTTP, never through each other's database:**
-  - attendance-service → children-service: `GET /children/code/:code` for every QR scan, and
-    `GET /children/:id` to check that a parent asks about their own child
-    (`src/children-client/children.client.ts`). Errors are translated: 404 → 404, 401/403 passed on,
-    no answer → 503, anything else → 502. The timeout is set with `CHILDREN_SERVICE_TIMEOUT_MS`.
-  - users-service (Shahd) → children-service: refuses to delete a parent who still has children.
-- The caller's login token is passed on, so children-service applies its own rules too.
-- Reached through the team's API Gateway (`/children`, `/attendance`, `/socket.io`).
+```mermaid
+sequenceDiagram
+  actor T as Teacher
+  participant W as teacher/scan
+  participant G as api-gateway
+  participant A as attendance-service
+  participant C as children-service
+  participant P as parent/attendance
+  actor M as Parent
 
-### Real-time feature (20)
-- **WebSocket live attendance feed** with socket.io (`attendance-service/src/attendance/attendance.gateway.ts`).
-  Different from the rest of the team (Shahd's sign-up alerts use Server-Sent Events).
-- The connection needs a valid login token; without one it is closed.
-- **Rooms:** admins and teachers join `staff`; each parent joins `parent:<their id>`. After every
-  check-in or pick-up, `attendance:update` goes to `staff` and to **that child's parent only**.
-- Used on two pages: `teacher/scan` (today's list refreshes when any teacher scans, with a toast) and
-  `parent/attendance` ("Omar was picked up at 3:05 PM." appears without a refresh).
-- Tested: unit tests for the gateway, e2e tests with real socket.io clients (the right parent gets it,
-  another parent does not, no token = closed), and live through the API Gateway.
+  T->>W: scan or type WWS-0001
+  W->>G: POST /attendance/scan {code} + teacher token
+  G->>A: forwarded
+  A->>C: GET /children/code/WWS-0001 + teacher token
+  C-->>A: the child (name, class, parentId)
+  A->>A: today's record: check in, check out, or already complete
+  A-->>W: {action, message, child, attendance}
+  A-)W: attendance:update (room "staff")
+  A-)P: attendance:update (room "parent:<parentId>" only)
+  P-->>M: "Layla was picked up at 3:05 PM."
+```
 
-### Next.js rendering methods (15): all four, in my own pages
+---
 
-| Page | Method | How |
+## 3. Endpoints
+
+Browser calls go through the gateway: `http://localhost:4000/<path>`. Protected routes need
+`Authorization: Bearer <token>`. Lists are plain arrays (attendance newest first); single routes return the object.
+
+Common answers: `400` invalid input or bad id, `401` no or expired token, `403` wrong role or someone else's child,
+`404` not found, `409` duplicate code, `502` / `503` a service it depends on failed / did not answer in time.
+
+Error shapes: children-service `{ "statusCode": 404, "message": "Child not found" }` with an `X-Request-Id` header;
+attendance-service `{ "statusCode": 404, "message": "Record not found", "path": "/attendance/…", "timestamp": "…" }` with an
+`X-Response-Time` header.
+
+Ready-made requests: `services/children-service/children.http` and `services/attendance-service/attendance.http`.
+
+### 3.1 children-service (port 4003)
+
+| Method and path | Who may call | What it does |
 | --- | --- | --- |
-| `admin/children` | **CSR** | `'use client'`; loads and changes children in the browser with the admin's token |
-| `teacher/scan` | **CSR** | `'use client'`; needs the camera, the login and the live feed, which only exist in the browser |
-| `parent/children` | **SSR** | `dynamic = 'force-dynamic'`; the server reads the login cookie and calls children-service with the parent's token for every request |
-| `parent/attendance` | **ISR** | `revalidate = 60`; nursery-wide numbers from the public `GET /attendance/summary` are rebuilt every 60 s. The parent's private history is loaded in the browser with their login, plus the live feed |
-| `attendance-rules` | **SSG** | `dynamic = 'force-static'`; plain text, built once |
+| `POST /children` | admin | add a child. First checks with users-service that `parentId` is a parent (section 8) |
+| `GET /children` | admin, teacher | all children |
+| `GET /children/:id` | admin, teacher, parent (own child) | one child |
+| `GET /children/code/:code` | admin, teacher, parent (own child) | one child by QR code. attendance-service calls this for every scan |
+| `GET /children/classroom/:classroom` | admin, teacher | one class |
+| `GET /children/parent/:parentId` | admin, teacher, parent (only their own id) | a parent's children. users-service calls this before deleting a parent |
+| `PATCH /children/:id` | admin | update. A new `parentId` is checked with users-service too |
+| `DELETE /children/:id` | admin | delete, answers with the deleted child |
+| `GET /health` | nobody (public) | `{ "status": "ok" }`, or `503` when MongoDB does not answer within 2 s |
 
-The ISR page only rebuilds data that is the same for every family (counts, no names), because a page
-built in the background has no login. `next build` shows the modes: `/parent/attendance` 1m,
-`/parent/children` ƒ (dynamic), the others ○ (static).
+"Own child" means the child's `parentId` equals the `sub` in the parent's token.
 
-### NestJS components (15)
+**Example: add a child**
 
-| Component | children-service | attendance-service |
+```http
+POST /children
+Authorization: Bearer <admin token>
+
+{ "code": "WWS-0001", "name": "Mariam", "age": 4, "parentId": "665f00000000000000000001", "classroom": "Butterflies" }
+```
+
+```json
+201
+{ "_id": "665f1c2e9b1e8a0012345678", "code": "WWS-0001", "name": "Mariam", "age": 4,
+  "parentId": "665f00000000000000000001", "classroom": "Butterflies", "photoUrl": "",
+  "createdAt": "2026-12-14T10:00:00.000Z", "updatedAt": "2026-12-14T10:00:00.000Z" }
+```
+
+Errors: `400 parentId … is a teacher account, not a parent`, `400 No parent account with id …`,
+`409 A child with code WWS-0001 already exists`, `400 age must not be greater than 6`.
+
+### 3.2 attendance-service (port 4004)
+
+| Method and path | Who may call | What it does |
+| --- | --- | --- |
+| `POST /attendance/scan` | admin, teacher | the QR scan: check in, check out, or "already complete". Sends a live update |
+| `POST /attendance` | admin, teacher | add a record by hand, e.g. mark a child absent |
+| `GET /attendance` and `GET /attendance?date=2026-12-14` | admin, teacher | all records, or one day's |
+| `GET /attendance/child/:childId` | admin, teacher, parent (own child) | one child's history. For a parent, children-service decides whether it is their child |
+| `GET /attendance/summary` | nobody (public) | today's counts for the whole nursery. No names or ids. Feeds the ISR page |
+| `PATCH /attendance/:id` | admin, teacher | update a record |
+| `DELETE /attendance/:id` | admin | delete a record |
+| `GET /health` | nobody (public) | `{ "status": "ok" }` |
+
+**Example: the QR scan**
+
+```http
+POST /attendance/scan
+Authorization: Bearer <teacher token>
+
+{ "code": "WWS-0001" }
+```
+
+```json
+200
+{
+  "action": "check-in",
+  "message": "Mariam checked in successfully.",
+  "child": { "_id": "665f...", "code": "WWS-0001", "name": "Mariam", "classroom": "Butterflies" },
+  "attendance": { "_id": "6b20...", "childId": "665f...", "date": "2026-12-14T...", "status": "present",
+                  "checkInTime": "2026-12-14T06:05:00.000Z", "checkOutTime": null }
+}
+```
+
+| Today's record | What the scan does | `action` |
+| --- | --- | --- |
+| none yet, or marked absent | present, checked in now | `check-in` |
+| checked in, not out | checked out now | `check-out` |
+| checked in and out | nothing changes, no live update | `already-complete` |
+
+Errors: `404 No child found for code "WWS-0001"`, `503` children-service did not answer within
+`CHILDREN_SERVICE_TIMEOUT_MS`, `502` children-service answered with another error.
+
+**Example: today's summary (public)**
+
+```json
+GET /attendance/summary
+200
+{ "date": "2026-12-14", "atNursery": 12, "pickedUp": 5, "absent": 2, "total": 19, "updatedAt": "2026-12-14T10:30:00.000Z" }
+```
+
+---
+
+## 4. Database schemas
+
+One MongoDB Atlas cluster, one database per service. Collections are made by Mongoose; `createdAt` and `updatedAt`
+are added automatically.
+
+### 4.1 database `children-service`, collection `children` (`src/children/schemas/child.schema.ts`)
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `_id` | ObjectId | the child's id, used by attendance-service as `childId` |
+| `code` | String | required, **unique**, trimmed. The text inside the child's QR card |
+| `name` | String | required, trimmed |
+| `age` | Number | required, whole number 1 to 6 |
+| `parentId` | String | required, indexed. The parent's id in users-service (a plain string, not a reference: users live in another service's database) |
+| `classroom` | String | required, trimmed, indexed |
+| `photoUrl` | String | default empty |
+| `createdAt`, `updatedAt` | Date | automatic |
+
+### 4.2 database `attendance-service`, collection `attendances` (`src/attendance/schemas/attendance.schema.ts`)
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `_id` | ObjectId | the record's id |
+| `childId` | String | required, trimmed, indexed. The child's `_id` in children-service |
+| `date` | Date | required. The day of the record |
+| `status` | String | required, `present` or `absent` |
+| `checkInTime` | Date or null | default `null` |
+| `checkOutTime` | Date or null | default `null`. Set at pick-up |
+| `createdAt`, `updatedAt` | Date | automatic |
+
+Index `{ childId: 1, date: 1 }`: every scan looks up "this child, today".
+
+---
+
+## 5. The real-time feature: live attendance feed (WebSockets)
+
+**What people see.**
+- **Teacher, QR attendance:** when any teacher scans a child, today's list refreshes and a short message appears, with no refresh.
+- **Parent, Attendance:** "Layla was picked up at 3:05 PM." appears the moment the teacher scans, and the history updates.
+- A green "Live updates on" badge shows the connection is open.
+
+**Method: WebSockets with socket.io.** The feed goes to many people at once and must reach only the right ones.
+socket.io rooms give exactly that, and it reconnects by itself when a phone loses signal. Shahd's live alert uses
+Server-Sent Events, so the team uses two different techniques.
+
+**How it works** (`attendance-service/src/attendance/attendance.gateway.ts`, `AttendanceGateway`):
+
+1. The browser connects with its login token: `io(url, { auth: { token }, transports: ['websocket'] })`.
+   `url` is the gateway, which forwards `/socket.io` and the WebSocket upgrade to attendance-service.
+2. The server checks the token with `JWT_SECRET`. No valid token: it sends `error { message: "Please log in first" }`
+   and closes the connection.
+3. Admins and teachers join the room `staff`; a parent joins `parent:<their id>`.
+4. After every check-in or check-out, the server emits `attendance:update` (same body as the scan answer) to `staff`
+   and to `parent:<that child's parentId>`. **Another parent never receives it.**
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant S as AttendanceGateway
+  B->>S: connect { auth: { token } }
+  alt token valid
+    S->>S: join "staff" (admin, teacher) or "parent:<sub>" (parent)
+    Note over B,S: connection stays open
+    S-)B: attendance:update after each check-in / check-out for this room
+  else no or bad token
+    S-)B: error "Please log in first"
+    S->>B: disconnect
+  end
+```
+
+Frontend code: `frontend/src/features/attendance/useAttendanceFeed.js`.
+
+**How to test:** log in as a teacher in one window (**QR attendance**) and as the child's parent in another
+(**Attendance**). Scan the child's code: both windows update at once. A second parent's window shows nothing.
+Automated: `attendance-service/test/live-feed.e2e-spec.ts` with real socket.io clients (the right parent gets it,
+another parent does not, no token = closed).
+
+---
+
+## 6. Next.js pages
+
+| Page | Rendering | Why |
+| --- | --- | --- |
+| `/admin/children` | **CSR** (`'use client'`) | an admin tool: search, filter by class, add, edit, delete, print QR cards, all with instant feedback. Always behind a login |
+| `/teacher/scan` | **CSR** (`'use client'`) | needs the camera, a USB QR reader typing into the box, and the live feed, which only exist in the browser |
+| `/parent/children` | **SSR** (`dynamic = 'force-dynamic'`) | private and different for every parent. The server reads the HTTP-only login cookie, calls children-service with the parent's token, and sends the page already filled in, QR cards included. Not logged in: redirect to `/login` before any data is loaded |
+| `/parent/attendance` | **ISR** (`revalidate = 60`) | the top panel shows the whole nursery's numbers from the public `GET /attendance/summary`, rebuilt in the background at most once a minute. Below it, the parent's own history is loaded in the browser with their login and kept live by the feed |
+| `/attendance-rules` | **SSG** (`dynamic = 'force-static'`) | plain text, the same for everyone, built once |
+
+**Why the ISR page shows counts only.** A page rebuilt in the background has no visitor and so no login, so it must
+not contain anything private. That is why `/attendance/summary` is public and returns only numbers.
+
+`next build` confirms the modes: `/parent/attendance` 1m (ISR), `/parent/children` ƒ (dynamic), the others ○ (static).
+
+### Screenshots
+
+Taken from the production build against the real services on Atlas, with test children that were deleted afterwards.
+
+**QR attendance (CSR + live).** A scan: the green box confirms the check-in, the list updates, and the dark message is
+the live update every teacher receives.
+
+![Teacher QR scan with live update](screenshots/03-teacher-scan-csr-live.png)
+
+**Parent attendance (ISR + live).** "The nursery today" is the ISR part, with the time it was built. While the page
+was open a teacher checked Omar out, and the message appeared without a refresh.
+
+![Parent attendance](screenshots/06-parent-attendance-isr-live.png)
+
+| Admin children (CSR) | QR card, ready to print |
+| --- | --- |
+| ![Admin children](screenshots/01-admin-children-csr.png) | ![QR card](screenshots/02-admin-child-qr-card.png) |
+
+The parent column says "Unknown parent" in this screenshot because the test parents were not real accounts.
+
+| My children (SSR) | Attendance rules (SSG) |
+| --- | --- |
+| ![Parent children](screenshots/04-parent-children-ssr.png) | ![Attendance rules](screenshots/05-attendance-rules-ssg.png) |
+
+On a phone (390 pixels wide):
+
+| QR attendance | Parent attendance |
+| --- | --- |
+| ![Teacher scan on a phone](screenshots/07-teacher-scan-phone.png) | ![Parent attendance on a phone](screenshots/08-parent-attendance-phone.png) |
+
+---
+
+## 7. NestJS building blocks and where they are used
+
+| Block | children-service | attendance-service |
 | --- | --- | --- |
 | Modules | `ChildrenModule`, `CommonModule`, `HealthModule` | `AttendanceModule`, `CommonModule`, `HealthModule` |
-| Controllers | `/children` (8 routes), `/health` | `/attendance` (7 routes), `/health` |
-| Services (providers) | `ChildrenService`, `HealthService` | `AttendanceService`, `ChildrenClient` (HTTP), `HealthService` |
-| Mongoose schemas | `Child` | `Attendance` |
+| Controllers | `ChildrenController` (8 routes), `HealthController` | `AttendanceController` (7 routes), `HealthController` |
+| Providers | `ChildrenService`, `UsersClient` (calls users-service), `HealthService` | `AttendanceService`, `ChildrenClient` (calls children-service with `@nestjs/axios`), `HealthService` |
+| Schemas | `Child` | `Attendance` |
 | DTOs + validation | `CreateChildDto`, `UpdateChildDto` (`PartialType`) | `CreateAttendanceDto`, `UpdateAttendanceDto`, `ScanDto` |
-| Pipes | `ValidationPipe`, `ParseObjectIdPipe` | `ValidationPipe`, `ParseObjectIdPipe`, `ParseDayPipe` (`?date=2026-12-14`) |
-| Guards | `JwtAuthGuard`, `RolesGuard` | `JwtAuthGuard`, `RolesGuard` |
-| Custom decorators | `@Roles`, `@CurrentUser` | `@Roles`, `@CurrentUser`, **`@Role(...)`** (login guard + role guard + roles in one) |
-| Exception filters | `AllExceptionsFilter` | `HttpErrorFilter` (`{ statusCode, message, path, timestamp }`) |
-| Interceptors | `LoggingInterceptor` | `TimingInterceptor` (`X-Response-Time`) |
-| Middleware | `RequestIdMiddleware` | `RequestLoggerMiddleware` |
-| WebSocket gateway | | `AttendanceGateway` |
-| Config | `@nestjs/config` (`.env`), CORS from `FRONTEND_ORIGIN` | same, plus CORS for the live feed |
+| Pipes | global `ValidationPipe`, `ParseObjectIdPipe` on `:id` | global `ValidationPipe`, `ParseObjectIdPipe`, `ParseDayPipe` for `?date=` |
+| Guards | `JwtAuthGuard` (login), `RolesGuard` (role) | the same two |
+| Custom decorators | `@Roles(...)`, `@CurrentUser()` | `@Roles`, `@CurrentUser`, and `@Role(...)`, which applies both guards and the roles in one line |
+| Exception filter | `AllExceptionsFilter`: every error is `{ statusCode, message }` | `HttpErrorFilter`: `{ statusCode, message, path, timestamp }` |
+| Interceptor | `LoggingInterceptor`: logs method, path, status and time | `TimingInterceptor`: `X-Response-Time` header |
+| Middleware | `RequestIdMiddleware`: `X-Request-Id` on every answer | `RequestLoggerMiddleware`: logs every request |
+| WebSocket gateway | | `AttendanceGateway` (section 5), with `CorsIoAdapter` for the allowed websites |
+| Config | `@nestjs/config` (`.env`), CORS from `FRONTEND_ORIGIN` | the same |
 
-Tests: children-service 95 unit + 43 e2e; attendance-service 95 unit + 40 e2e (in-memory database,
-a fake children-service over real HTTP, real socket.io clients). `npm test`, `npm run test:e2e`.
+Order for each request: middleware → guards → interceptor (before) → pipes → controller → service → MongoDB →
+interceptor (after). Any error goes to the exception filter.
 
-### Integration and documentation (10)
-- The five pages use the shared kit (`PageHeader`, `Panel`, `AsyncView`, `useFetch`, `apiFetch`,
-  `getServerSession`/`serverFetch`) and the team's login (JWT from auth-service, same `JWT_SECRET`).
-- Every page handles loading, empty and error states, works on a phone (390 px) and by keyboard.
-- Each service has a README with every route, who may call it, error answers, environment
-  variables and commands, plus an `attendance.http` / `children.http` file of ready requests.
-- Checked end to end through the API Gateway: HTTP routes, the scan and the WebSocket feed.
+---
 
-### Online deployment (15)
-See [deployment.md](deployment.md). Live URLs:
+## 8. Integration with a teammate's service
 
-| Part | URL |
+**children-service asks Shahd's users-service** whether a child's parent is a real parent account, when an admin
+adds a child or changes a child's parent.
+
+Why: a child must belong to a real parent. Without the check, a typing mistake or a teacher's id would create a child
+that no parent can see, and its QR card would never reach the family.
+
+```mermaid
+sequenceDiagram
+  actor Admin
+  participant Web as admin/children
+  participant GW as api-gateway
+  participant C as children-service (Hala)
+  participant U as users-service (Shahd)
+  Admin->>Web: Add child, parent = Mona
+  Web->>GW: POST /children (admin token)
+  GW->>C: forwarded
+  C->>U: GET /users/:parentId (the admin's own token)
+  U-->>C: { id, role, name }
+  alt role is "parent"
+    C->>C: save the child
+    C-->>Web: 201 the child
+  else another role, or no such account
+    C-->>Web: 400 "parentId ... is a teacher account, not a parent"
+  end
+```
+
+| Situation | Answer |
 | --- | --- |
-| children-service | _to fill in after deploying_ |
-| attendance-service | _to fill in after deploying_ |
+| `parentId` is a parent account | `201` (or `200` for an update), saved |
+| a teacher or admin account | `400 parentId … is a teacher account, not a parent`, nothing saved |
+| no such account | `400 No parent account with id …`, nothing saved |
+| users-service refuses the token | the same `401` / `403` |
+| users-service does not answer within `USERS_SERVICE_TIMEOUT_MS` | `503`, nothing saved |
+| an update that does not change `parentId` | users-service is not asked |
+| `USERS_SERVICE_URL` is not set | the check is skipped and children-service works alone |
 
-## Screenshots
+The admin's own login token is forwarded, so users-service applies its own rules (an admin may read any account).
+Code: `services/children-service/src/users-client/users.client.ts` and `ChildrenController.create` / `update`.
 
-All eight are in [screenshots.md](screenshots.md). The two that show the real-time feature:
+**The other connections of my services:**
+- users-service → children-service (Shahd's integration): before deleting a parent it asks
+  `GET /children/parent/:id`, and refuses while the parent still has children.
+- attendance-service → children-service (between my own services): every QR scan asks `GET /children/code/:code`,
+  and a parent's history asks `GET /children/:id` with the parent's token, so children-service decides whose child it is.
 
-| | |
+**How to test**
+
+1. Run users-service (4002) and children-service (4003) with `USERS_SERVICE_URL=http://localhost:4002` in
+   children-service's `.env`. Log in as the admin.
+2. In **Admin > Children**, add a child and pick a parent from the list. It is saved.
+3. Try again with a teacher's id as the parent (for example with `children.http`). The answer is
+   `400 parentId … is a teacher account, not a parent`, and the child is not saved.
+4. Stop users-service and add a child: `503`, nothing saved.
+5. Automated: `services/children-service/test/parent-check.e2e-spec.ts` (6 tests, with a small fake users-service on
+   a real port) and `src/users-client/users.client.spec.ts` (8 tests).
+
+---
+
+## 9. Deployment
+
+Status: **to be filled after the services go online.** The step-by-step Render guide is in [deployment.md](deployment.md).
+
+| Part | Platform | Address |
+| --- | --- | --- |
+| children-service | Render (web service, free plan) | `https://<to be filled>` |
+| attendance-service | Render (web service, free plan) | `https://<to be filled>` |
+| Databases | MongoDB Atlas, one database per service | not public |
+
+Each uses root directory `services/<name>`, build `npm ci --include=dev && npm run build`, start `npm run start:prod`,
+health check `/health`, and `NODE_VERSION 22`. Deploy children-service first: attendance-service needs its address.
+
+**Environment variables (names only; the values are kept out of the repository)**
+
+| Service | Variables |
 | --- | --- |
-| ![Teacher QR scan with live update](screenshots/03-teacher-scan-csr-live.png) **teacher/scan (CSR)**: a scan, the live message and today's list | ![Parent attendance](screenshots/06-parent-attendance-isr-live.png) **parent/attendance (ISR + live)**: nursery numbers, the child's history and a live pick-up message |
+| children-service | `PORT`, `MONGO_URI`, `JWT_SECRET`, `FRONTEND_ORIGIN`, `USERS_SERVICE_URL`, `USERS_SERVICE_TIMEOUT_MS` (`60000` on Render) |
+| attendance-service | `PORT`, `MONGO_URI`, `JWT_SECRET`, `FRONTEND_ORIGIN`, `CHILDREN_SERVICE_URL`, `CHILDREN_SERVICE_TIMEOUT_MS` (`60000` on Render), `TZ` (`Africa/Cairo`) |
+| api-gateway (Shahd) | `CHILDREN_SERVICE_URL`, `ATTENDANCE_SERVICE_URL` |
+| users-service (Shahd) | `CHILDREN_SERVICE_URL` |
+
+`JWT_SECRET` must be the **same value in every service**. On the free plan the first request after a quiet period
+takes up to a minute while a service wakes, which is why both timeouts are `60000` there. `TZ` makes "today" for
+the scan the nursery's day.
+
+---
+
+## 10. How to run and test locally
+
+**Needs:** Node.js 22 or newer, and a MongoDB Atlas cluster (database user and network access steps in `services/README.md`).
+
+**1. Settings.** In `services/children-service` and `services/attendance-service`: `copy .env.example .env`, then fill in
+`MONGO_URI` (databases `children-service` and `attendance-service`) and the team's `JWT_SECRET`. In attendance-service set
+`CHILDREN_SERVICE_URL=http://localhost:4003`. Optional: `USERS_SERVICE_URL=http://localhost:4002` in children-service for
+the parent check. In `frontend/.env.local`: `NEXT_PUBLIC_API_URL=http://localhost:4000`.
+
+**2. Install and start** (one terminal each, in this order; users-service, auth-service and the gateway as in Shahd's guide):
+
+```
+cd services\children-service && npm install && npm run start:dev      (port 4003)
+cd services\attendance-service && npm install && npm run start:dev    (port 4004)
+cd services\api-gateway && npm install && npm run start:dev           (port 4000)
+cd frontend && npm install && npm run dev                             (port 3000)
+```
+
+`http://localhost:4003/health` and `http://localhost:4004/health` should show `{"status":"ok"}`, and
+`http://localhost:4000/health` should show children and attendance as `up`.
+
+**3. Try it:**
+
+1. Log in as the admin, open **Children**, add a child for a parent, and open its **QR card**.
+2. Log in as a teacher in another window, open **QR attendance**, and type the child's code: "checked in".
+3. Log in as that parent in a third window and open **Attendance**. Scan the code again as the teacher:
+   "picked up at …" appears for the parent without a refresh. A third scan shows "already complete".
+4. As the parent, open **My children** (SSR): only their own children, with QR cards.
+5. Open `http://localhost:3000/attendance-rules` (SSG), no login needed.
+6. Try a teacher address as a parent: `http://localhost:3000/teacher/scan` sends you back to your own area.
+
+**4. Automated tests** (no database or other services needed; they use an in-memory stand-in and small fake services):
+
+| Folder | Command | Tests |
+| --- | --- | --- |
+| `services/children-service` | `npm test` / `npm run test:e2e` | 106 unit / 49 end to end |
+| `services/attendance-service` | `npm test` / `npm run test:e2e` | 95 unit / 40 end to end |
+| `frontend` | `npm run build` | all pages build (`/parent/attendance` ISR 1m, `/parent/children` dynamic) |
+
+`npm run lint` and `npm run build` also pass in both services.
+
+### Known limits
+
+- No "late" status: a record is present or absent, with times.
+- The opening times on `attendance-rules` are placeholders until the nursery confirms them.
+- The camera scanner was tested in the browser, not yet on a real phone. Typing the code or a USB QR reader always works.
+
+### Still to add after deployment
+
+- The two service addresses in section 9.
+- A screenshot of the "is a teacher account, not a parent" message from section 8.

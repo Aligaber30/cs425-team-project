@@ -11,7 +11,7 @@ CS425 Service-Oriented Computing, MSA University. Deadline: **Friday 25 December
 |---|------|-----------------|----------------------|-------------------|
 | 1 | Shahd Eldaly | seldaly | `users-service` (4002), `registration-service` (4011); also maintains the shared `auth-service` (4001) | Live admin alert for new sign-up requests (Server-Sent Events) |
 | 2 | Hala Mohammed | H238775 | `children-service` (4003), `attendance-service` (4004) | Live attendance feed (WebSockets) |
-| 3 | Ali | Aligaber30 | | |
+| 3 | Ali | Aligaber30 | `meals-service` (4005), `naps-service` (4006) | Live "my child's day" feed for parents (short polling) |
 | 4 | Eyad Amgad | EyadAmgad | | |
 | 5 | Saif | Saif-abubakr | | |
 

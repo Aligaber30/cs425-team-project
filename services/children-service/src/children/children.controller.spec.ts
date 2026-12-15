@@ -8,6 +8,7 @@ import { ROLES_KEY } from '../common/auth/roles.decorator.js';
 import { RolesGuard } from '../common/auth/roles.guard.js';
 import { ChildrenController } from './children.controller.js';
 import { ChildrenService } from './children.service.js';
+import { UsersClient } from '../users-client/users.client.js';
 
 const child = {
   _id: '665f1c2e9b1e8a0012345678',
@@ -34,6 +35,7 @@ describe('ChildrenController', () => {
     update: vi.fn(),
     remove: vi.fn(),
   };
+  const usersClient = { assertParent: vi.fn() };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -41,6 +43,7 @@ describe('ChildrenController', () => {
       controllers: [ChildrenController],
       providers: [
         { provide: ChildrenService, useValue: service },
+        { provide: UsersClient, useValue: usersClient },
         { provide: JwtService, useValue: new JwtService({ secret: 'unit' }) },
       ],
     }).compile();
@@ -88,6 +91,26 @@ describe('ChildrenController', () => {
       service.findByParent.mockResolvedValue([]);
       await expect(controller.findByParent('p1', teacher)).resolves.toEqual([]);
       expect(service.findByParent).toHaveBeenCalledWith('p1');
+    });
+
+    it('POST /children asks users-service that parentId is a parent, with the caller\'s token', async () => {
+      service.create.mockResolvedValue(child);
+      await controller.create(child, 'Bearer admin');
+      expect(usersClient.assertParent).toHaveBeenCalledWith('p1', 'Bearer admin');
+    });
+
+    it('POST /children saves nothing when the parent check fails', async () => {
+      usersClient.assertParent.mockRejectedValueOnce(new Error('not a parent'));
+      await expect(controller.create(child, 'Bearer admin')).rejects.toThrow('not a parent');
+      expect(service.create).not.toHaveBeenCalled();
+    });
+
+    it('PATCH /children/:id checks the parent only when parentId changes', async () => {
+      service.update.mockResolvedValue(child);
+      await controller.update(child._id, { age: 5 }, 'Bearer admin');
+      expect(usersClient.assertParent).not.toHaveBeenCalled();
+      await controller.update(child._id, { parentId: 'p2' }, 'Bearer admin');
+      expect(usersClient.assertParent).toHaveBeenCalledWith('p2', 'Bearer admin');
     });
 
     it('PATCH /children/:id updates a child', async () => {

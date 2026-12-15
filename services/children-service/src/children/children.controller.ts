@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Param,
   Patch,
   Post,
@@ -17,6 +18,7 @@ import { assertCanReadChild, assertCanReadParent } from './child-access.js';
 import { ChildrenService } from './children.service.js';
 import { CreateChildDto } from './dto/create-child.dto.js';
 import { UpdateChildDto } from './dto/update-child.dto.js';
+import { UsersClient } from '../users-client/users.client.js';
 
 // Every route needs a valid login token (401 without one) and one of the listed
 // roles (403 otherwise):
@@ -24,17 +26,27 @@ import { UpdateChildDto } from './dto/update-child.dto.js';
 //   teacher - read children in any class
 //   parent  - read only their own children (child.parentId === token sub)
 //
+// Adding a child, or changing a child's parent, first asks users-service (Shahd) that the
+// parentId is a real parent account, passing the admin's token on (400 if it is not).
+//
 // List routes return a plain array; single-child routes return the child itself.
 // The fixed paths (code/, classroom/, parent/) are declared before /:id so they
 // can never be mistaken for an id.
 @Controller('children')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class ChildrenController {
-  constructor(private readonly childrenService: ChildrenService) {}
+  constructor(
+    private readonly childrenService: ChildrenService,
+    private readonly usersClient: UsersClient,
+  ) {}
 
   @Post()
   @Roles('admin')
-  create(@Body() dto: CreateChildDto) {
+  async create(
+    @Body() dto: CreateChildDto,
+    @Headers('authorization') authorization?: string,
+  ) {
+    await this.usersClient.assertParent(dto.parentId, authorization);
     return this.childrenService.create(dto);
   }
 
@@ -83,10 +95,14 @@ export class ChildrenController {
 
   @Patch(':id')
   @Roles('admin')
-  update(
+  async update(
     @Param('id', ParseObjectIdPipe) id: string,
     @Body() dto: UpdateChildDto,
+    @Headers('authorization') authorization?: string,
   ) {
+    if (dto.parentId !== undefined) {
+      await this.usersClient.assertParent(dto.parentId, authorization);
+    }
     return this.childrenService.update(id, dto);
   }
 
