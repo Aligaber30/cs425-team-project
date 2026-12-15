@@ -3,8 +3,8 @@
 CS425 Service-Oriented Computing, MSA University. Team project: the **WWS Nursery** website.
 This document covers my part, in the ten points the project brief asks for.
 
-My part is two NestJS microservices (`users-service` and `registration-service`), the live alert for admins (Server-Sent Events), the website pages
-for login, sign-up, staff, About and the admin pages, the shared page layout, and the pieces the whole team shares:
+My part is two NestJS microservices (`users-service` and `registration-service`), the live alert for admins (Server-Sent Events), the **review trail** and the **reject, correct and resubmit** path for sign-up requests, the website pages
+for login, sign-up, resubmit, staff, About and the admin pages, the shared page layout, and the pieces the whole team shares:
 the **API Gateway** and the **Authentication Service** (`auth-service`). Those two are shared work and are not counted as my own services.
 
 | # | Point |
@@ -27,7 +27,7 @@ the **API Gateway** and the **Authentication Service** (`auth-service`). Those t
 | Service | Port | Database | Owner | What it does |
 | --- | --- | --- | --- | --- |
 | `users-service` | 4002 | `users_db` | **Shahd** | Owns every account (parent, teacher, admin). Stores passwords only as bcrypt hashes. Admins manage accounts; people read and update only themselves. Serves the public staff list. |
-| `registration-service` | 4011 | `registration_db` | **Shahd** | Takes public sign-up requests, lets an admin approve or reject them, and pushes a live alert to every admin who is watching. |
+| `registration-service` | 4011 | `registration_db` | **Shahd** | Takes public sign-up requests, lets an admin approve or reject them (the request keeps who decided and when, and the reason for a rejection), lets a rejected applicant see the reason, correct the details and send the request again, and pushes a live alert to every admin who is watching. |
 | `auth-service` | 4001 | none | shared | Login. Checks the password with users-service and signs the login token (JWT) every service reads. |
 | `api-gateway` | 4000 | none | shared (built by Shahd) | The one address the website calls. Forwards each request to the right service. |
 
@@ -135,7 +135,9 @@ Delete a parent who still has children: `DELETE /users/665f…` answers `409`
 | `GET /registrations` and `GET /registrations?status=pending` | admin | list requests (`pending`, `approved` or `rejected`) |
 | `GET /registrations/stream?token=<jwt>` | admin | the live alert (Server-Sent Events, section 5) |
 | `PATCH /registrations/:id/approve` | admin | approve: creates the account in users-service. A teacher needs a `classroom` |
-| `PATCH /registrations/:id/reject` | admin | reject |
+| `PATCH /registrations/:id/reject` | admin | reject, with an optional `reason` the applicant can read later |
+| `POST /registrations/status` | nobody (public), 10 a minute per address | the applicant sends the email and password from sign-up and gets the status and, if rejected, the reason |
+| `POST /registrations/resubmit` | nobody (public), 10 a minute per address | a rejected applicant sends corrected details. The request returns to `pending` |
 | `DELETE /registrations/:id` | admin | remove a request |
 | `GET /health` | nobody | health and database state |
 | `GET /internal/registrations/status?email=` | other services only | `{ "status": "pending" }`, `"rejected"` or `null` |
@@ -159,6 +161,43 @@ Errors: `409` "An account already exists with this email" or "A request for this
 Request, approve a teacher: `PATCH /registrations/665f…/approve` with `{ "classroom": "Butterflies" }`. The answer is the request with `"status": "approved"`.
 Errors: `400` "A classroom is required to approve a teacher" or "This request was already approved".
 
+The admin's name and the time are saved when the decision is made. The answer to approve or reject now includes them:
+
+```json
+{ "id": "665f…", "status": "approved", "reviewedBy": "664a…", "reviewedByName": "Mona Adel",
+  "reviewedAt": "2026-12-15T18:42:10.000Z", "rejectionReason": "", "resubmitCount": 0 }
+```
+
+The website shows it as "Approved by Mona Adel on 15 Dec at 8:42 PM". `reviewedBy` and `reviewedByName` come from the admin's login token, never from the request body, so an admin cannot sign a decision with another name.
+
+Request, reject with a reason: `PATCH /registrations/665f…/reject` with `{ "reason": "Please use your school email address" }` (at most 200 characters, optional). The website offers four ready reasons in a menu and will not reject until one is chosen.
+
+Request, the applicant checks the request: `POST /registrations/status`
+
+```json
+{ "email": "sara@example.com", "password": "longenough1" }
+```
+
+Response `200`:
+
+```json
+{ "status": "rejected", "name": "Sara Hassan", "email": "sara@example.com", "role": "parent",
+  "rejectionReason": "Please use your school email address", "resubmitCount": 0 }
+```
+
+The reason is only shown to someone who knows the password chosen at sign-up, so a stranger who guesses the email learns nothing. A wrong password and an unknown email give the same answer, `401` "Incorrect email or password", and the service does the same amount of work for both (a dummy bcrypt check), so the response time does not reveal which emails have a request. `reason` is sent only when the status is `rejected`.
+
+Request, correct and resubmit: `POST /registrations/resubmit`
+
+```json
+{ "email": "sara@example.com", "password": "longenough1", "name": "Sara Hassan", "role": "parent",
+  "newEmail": "sara@school.edu", "newPassword": "a-new-password" }
+```
+
+`newEmail` and `newPassword` are optional. Response `200`: `{ "message": "Request sent again. An administrator will review it shortly.", "pending": true, "request": { … "status": "pending", "resubmitCount": 1 } }`.
+The request goes back to `pending`, the old review (`reviewedAt`, `reviewedBy`, `reviewedByName`) is cleared, the old reason is kept as history, and every admin with the page open gets a `request.resubmitted` alert (section 5).
+Errors: `401` "Incorrect email or password"; `400` "This request is already waiting for admin approval" (nothing to correct) or "This request was approved. You can log in now"; `409` the new email already has an account or a waiting request.
+
 ### 3.3 auth-service (port 4001, shared)
 
 | Method and path | Who may call | What it does |
@@ -175,7 +214,7 @@ Request: `POST /auth/login` with `{ "email": "mona@example.com", "password": "lo
 ```
 
 Errors: `401` "Incorrect email or password" (the same answer for a wrong password and an unknown email);
-`403` "Your registration request is still waiting for admin approval" or "…was rejected" (auth-service asks registration-service, section 1).
+`403` "Your registration request is still waiting for admin approval" or "Your registration request was rejected. Choose "Request rejected? See why and resubmit" below to correct it" (auth-service asks registration-service, section 1). The login page then shows that link, which opens `/resubmit`.
 
 ### 3.4 api-gateway (port 4000, shared)
 
@@ -219,8 +258,12 @@ One MongoDB Atlas cluster (`wws-nursery`), one database per service. Collections
 | `role` | String | required, `parent` or `teacher` (admins are created by an admin) |
 | `status` | String | `pending` (default), `approved` or `rejected` |
 | `classroom` | String | default empty; set when a teacher is approved |
-| `reviewedAt` | Date or null | when an admin reviewed it |
-| `reviewedBy` | String or null | the admin's user id |
+| `reviewedAt` | Date or null | when an admin approved or rejected it. Cleared when the request is sent again |
+| `reviewedBy` | String or null | the deciding admin's user id (from the token). Cleared on resubmit |
+| `reviewedByName` | String or null | the deciding admin's name, saved with the decision so the list never needs a second lookup. Cleared on resubmit |
+| `rejectionReason` | String | default empty; the reason chosen on rejection (max 200). Kept after a resubmit as history, replaced by the next rejection |
+| `resubmitCount` | Number | default 0; how many times the applicant corrected and sent it again |
+| `resubmittedAt` | Date or null | when it was last sent again |
 | `createdAt`, `updatedAt` | Date | automatic |
 
 auth-service has no database. The password travels hashed between services, so a clear password is never sent from one service to another.
@@ -229,7 +272,7 @@ auth-service has no database. The password travels hashed between services, so a
 
 ## 5. The real-time feature: Server-Sent Events
 
-**What the admin sees.** On **Admin > Sign-up requests**, the moment someone sends a sign-up the new row appears and a message pops up, with no refresh. A green "Live alerts on" badge shows the connection is open.
+**What the admin sees.** On **Admin > Sign-up requests**, the moment someone sends a sign-up the new row appears and a message pops up, with no refresh. A badge shows the state of the connection: green "Live alerts on", amber "Reconnecting…" when it dropped and the browser is trying again, pink "Live alerts off" if the browser gave up.
 
 **Method: Server-Sent Events (SSE).** The browser opens one long HTTP connection (`EventSource`) and the server writes events into it.
 
@@ -262,7 +305,12 @@ sequenceDiagram
 | --- | --- | --- |
 | `request.created` | someone sent a sign-up | the request (no password hash) |
 | `request.updated` | an admin approved or rejected one | the request |
+| `request.resubmitted` | a rejected applicant corrected the details and sent it again | the request (status `pending` again). The page shows a message and reloads the list |
 | `ping` | every 25 seconds | `{}` (keeps proxies from closing an idle connection) |
+
+**Reconnecting.** `EventSource` reconnects by itself, but admins used to get no sign that the feed had dropped. Now `RequestsPage.js` listens to `onerror` and `onopen`:
+when the connection drops the badge turns amber ("Reconnecting…"); when it opens again the page **reloads the list** and shows "Live alerts are back. The list was refreshed.", so a sign-up that arrived while the admin was offline is not missed.
+If the browser gives up for good (`readyState` is `CLOSED`) the badge says "Live alerts off".
 
 **How it is built.** `AlertsService` (`services/registration-service/src/requests/alerts.service.ts`) holds an RxJS `Subject`; `RequestsService` emits into it; the `@Sse('stream')` route in `requests.controller.ts` returns it as an `Observable`.
 The browser side is in `frontend/src/features/admin/RequestsPage.js` (`new EventSource(url)`).
@@ -274,7 +322,8 @@ On shutdown, `onModuleDestroy` ends every open stream.
 1. Log in as admin and open `http://localhost:3000/admin/requests`. Look for "Live alerts on".
 2. In another browser window open `http://localhost:3000/signup` and send a request. The row appears in the first window by itself.
 3. Or watch the raw stream: `curl -N "http://localhost:4000/registrations/stream?token=<paste an admin token>"` and send a sign-up. You will see `event: request.created`.
-4. Automated: `npm run test:e2e` in `services/registration-service` (it checks the stream and the events).
+4. Reconnecting: open the requests page, stop registration-service (Ctrl+C in its terminal) and watch the badge turn amber, send a sign-up after starting the service again, and see the list refresh by itself when the badge turns green.
+5. Automated: `npm run test:e2e` in `services/registration-service` (it checks the stream and the events, including `request.resubmitted`).
 
 ---
 
@@ -290,7 +339,10 @@ Website: `frontend/` (Next.js 16, React 19, App Router). Pages I built:
 | `/admin/requests` | `src/app/admin/requests/page.js` | **SSR** (`force-dynamic`) | it shows private data (the admin's waiting requests). The server reads the login cookie, asks registration-service with the admin's token, and sends the page with the table already filled. A visitor who is not an admin is redirected to `/login` |
 | `/login` | `src/app/login/page.js` | **CSR** | an interactive form that runs in the browser and posts to auth-service |
 | `/signup` | `src/app/signup/page.js` | **CSR** | the same: an interactive form |
+| `/resubmit` | `src/app/resubmit/page.js` (`features/auth/ResubmitForm.js`) | **CSR** | a rejected applicant proves who they are with the email and password from sign-up, reads the reason, corrects the details and sends the request again. All of it happens in the browser against registration-service |
 | `/admin/users` | `src/app/admin/users/page.js` | **CSR** | a private, interactive list (filter, add, delete) loaded in the browser with the admin's token |
+
+The admin requests page also has the **review trail** ("Approved by Mona Adel on 15 Dec at 8:42 PM", from `features/admin/reviewTrail.js`), a **reason menu** next to every Reject button, a "Sent again" mark on corrected requests, and the live connection badge (section 5).
 
 The shared layout I also built: `Header.js` (menu; a logged-in person sees only Dashboard, their name and Log out), `Footer.js`, `DashboardShell.js` (wraps the admin, teacher and parent areas and **re-checks the login role**, so a parent who opens an admin address is sent back to their own area), `globals.css`, and `src/lib/` (`config.js` with the service addresses, `api.js`, `auth.js`, `server.js`, `useFetch.js`).
 
@@ -305,7 +357,7 @@ The shared layout I also built: `Header.js` (menu; a logged-in person sees only 
 | **Module** | `users/users.module.ts`, `health/health.module.ts`, `children-client/children-client.module.ts`, `app.module.ts` | `requests/requests.module.ts`, `users-client/users-client.module.ts`, `health/health.module.ts`, `app.module.ts` | `auth/auth.module.ts`, `users-client/…`, `registration-client/…`, `health/…`, `app.module.ts` | `gateway/gateway.module.ts`, `app.module.ts` |
 | **Controller** | `users/users.controller.ts`, `users/public.controller.ts`, `users/internal.controller.ts`, `health/health.controller.ts` | `requests/requests.controller.ts`, `requests/internal.controller.ts`, `health/health.controller.ts` | `auth/auth.controller.ts`, `health/health.controller.ts` | `gateway/gateway.controller.ts` |
 | **Service** | `users/users.service.ts`, `children-client/children-client.service.ts`, `health/health.service.ts` | `requests/requests.service.ts`, `requests/alerts.service.ts`, `users-client/users-client.service.ts` | `auth/auth.service.ts`, `users-client/…service.ts`, `registration-client/…service.ts` | `gateway/gateway.service.ts` |
-| **DTO** (checked input) | `users/dto/create-user.dto.ts`, `update-user.dto.ts`, `internal-create-user.dto.ts`, `verify-credentials.dto.ts` | `requests/dto/register.dto.ts`, `approve-request.dto.ts` | `auth/dto/login.dto.ts` | none (it forwards bodies untouched) |
+| **DTO** (checked input) | `users/dto/create-user.dto.ts`, `update-user.dto.ts`, `internal-create-user.dto.ts`, `verify-credentials.dto.ts` | `requests/dto/register.dto.ts`, `approve-request.dto.ts`, `reject-request.dto.ts` (optional reason, max 200), `lookup-request.dto.ts` (status check), `resubmit.dto.ts` (extends the lookup DTO) | `auth/dto/login.dto.ts` | none (it forwards bodies untouched) |
 | **Pipe** | global `ValidationPipe` in `setup-app.ts` (whitelist and transform); `common/parse-object-id.pipe.ts` (a bad id gives `400`) | the same two | `ValidationPipe` in `setup-app.ts` | none |
 | **Guard** | `common/jwt-auth.guard.ts` (valid token), `common/roles.guard.ts` with `@Roles(...)`, `common/internal-key.guard.ts` (`x-internal-key`), global `ThrottlerGuard` (120 a minute) | the same, plus `common/jwt-query-auth.guard.ts` (token in `?token=` for the SSE stream) and a stricter limit on sign-up (10 a minute) | `jwt-auth.guard.ts`, `roles.guard.ts`, `ThrottlerGuard` (login 10 a minute) | `express-rate-limit` (600 a minute) |
 | **Interceptor** | `common/logging.interceptor.ts` (logs method, address, status and time) | the same | the same | request log in `setup-app.ts` |
@@ -419,14 +471,15 @@ Each service prints `... is running on http://localhost:<port>`. `http://localho
 1. Open `http://localhost:3000/signup` and send a request (section 5, step 2).
 2. Log in as the admin, open **Sign-up requests**, approve it (live alert), then log in as the new person.
 3. Open `http://localhost:3000/staff` (ISR) and `http://localhost:3000/about` (SSG).
-4. Try an admin address as a parent: `http://localhost:3000/admin/users` sends you back to your own area.
+4. Reject a request from **Sign-up requests** (pick a reason), then open `http://localhost:3000/resubmit` as that person, read the reason, change the email and send it again. The admin gets a live message; approve it and log in as the person.
+5. Try an admin address as a parent: `http://localhost:3000/admin/users` sends you back to your own area.
 
 **4. Automated tests** (no database needed; they use an in-memory stand-in):
 
 | Folder | Command | Tests |
 | --- | --- | --- |
 | `services/users-service` | `npm run test:e2e` | 23 |
-| `services/registration-service` | `npm run test:e2e` | 15 |
+| `services/registration-service` | `npm run test:e2e` | 30 |
 | `services/auth-service` | `npm run test:e2e` | 14 |
 | `services/api-gateway` | `npm run test:e2e` | 19 |
 | `frontend` | `npm run build` | all pages build (About static, Staff ISR 1m) |
@@ -454,6 +507,26 @@ Taken from the built website (production build) with sample names. The rendering
 **About (SSG).** Built once when the site is built.
 
 ![About](screenshots/06-about-ssg.png)
+
+**Review trail and rejection reason.** The admin's list with the filter on "All". Each decision shows who made it and when, and a rejection shows its reason.
+
+![Review trail](screenshots/09-admin-review-trail.png)
+
+**Resubmit page (CSR).** The applicant sees why the request was rejected and corrects the details.
+
+![Resubmit page](screenshots/11-resubmit-page.png)
+
+**Sent again.** The request is back in the waiting list with a "Sent again" mark, the earlier reason, and a live message. The reason menu starts empty again.
+
+![Sent again](screenshots/12-admin-sent-again.png)
+
+**After approval.** The decision and the earlier rejection stay visible, so the history is not lost.
+
+![Approved after resubmit](screenshots/10-admin-approved-after-resubmit.png)
+
+**Reconnecting.** When the live feed drops, the badge turns amber, and the list is reloaded when the feed is back.
+
+![Reconnecting](screenshots/13-admin-reconnecting.png)
 
 On a phone (390 pixels wide):
 

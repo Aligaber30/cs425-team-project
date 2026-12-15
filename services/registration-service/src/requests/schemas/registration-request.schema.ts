@@ -42,6 +42,22 @@ export class RegistrationRequest {
   // id of the admin who approved or rejected it
   @Prop({ type: String, default: null })
   reviewedBy: string | null;
+
+  // name of that admin, saved with the decision so the page can say "Approved by Mona on 15 Dec"
+  // even if the admin account is renamed or removed later
+  @Prop({ type: String, default: null })
+  reviewedByName: string | null;
+
+  // why the admin rejected it (shown to the applicant, who can fix the request and send it again)
+  @Prop({ type: String, default: '' })
+  rejectionReason: string;
+
+  // how many times the applicant corrected a rejected request and sent it again
+  @Prop({ type: Number, default: 0 })
+  resubmitCount: number;
+
+  @Prop({ type: Date, default: null })
+  resubmittedAt: Date | null;
 }
 
 export const RegistrationRequestSchema = SchemaFactory.createForClass(RegistrationRequest);

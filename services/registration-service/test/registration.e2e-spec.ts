@@ -64,7 +64,7 @@ describe('registration-service (HTTP, fake users-service and in-memory database)
         AlertsService,
         passwordHasherProvider,
         { provide: UsersClient, useValue: fakeUsers },
-        { provide: getModelToken(RegistrationRequest.name), useValue: new InMemoryModel([], { status: 'pending', classroom: '', reviewedAt: null, reviewedBy: null }) },
+        { provide: getModelToken(RegistrationRequest.name), useValue: new InMemoryModel([], { status: 'pending', classroom: '', reviewedAt: null, reviewedBy: null, reviewedByName: null, rejectionReason: '', resubmitCount: 0, resubmittedAt: null }) },
       ],
     }).compile();
     app = moduleRef.createNestApplication();
