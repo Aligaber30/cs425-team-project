@@ -15,6 +15,7 @@ function matches(doc: Doc, filter: Filter): boolean {
     if (wanted === null) return actual === null || actual === undefined;
     if (wanted instanceof Date) return time(actual) === wanted.getTime();
     if (typeof wanted === 'object') {
+      if ('$ne' in wanted) return (wanted as { $ne: unknown }).$ne === null ? actual !== null && actual !== undefined : actual !== (wanted as { $ne: unknown }).$ne;
       const range = wanted as Record<string, Date>;
       const t = time(actual);
       return (

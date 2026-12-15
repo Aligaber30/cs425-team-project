@@ -5,7 +5,7 @@ import { ChildrenDirectory } from '../children-directory/children-directory.serv
 import type { AuthUser } from '../common/auth/jwt-auth.guard.js';
 import { CreateMealDto } from './dto/create-meal.dto.js';
 import { UpdateMealDto } from './dto/update-meal.dto.js';
-import { Meal } from './schemas/meal.schema.js';
+import { Meal, type MealType } from './schemas/meal.schema.js';
 
 export interface MenuSummary {
   date: string; // YYYY-MM-DD in the server's time zone
@@ -50,8 +50,9 @@ export class MealsService {
   }
 
   // Newest first. With a day, only that day's meals.
-  findAll(day?: Date) {
-    const filter = day ? { eatenAt: { $gte: dayRange(day).start, $lte: dayRange(day).end } } : {};
+  findAll(day?: Date, mealType?: MealType) {
+    const filter: Record<string, unknown> = day ? { eatenAt: { $gte: dayRange(day).start, $lte: dayRange(day).end } } : {};
+    if (mealType) filter.mealType = mealType;
     return this.mealModel.find(filter).sort({ eatenAt: -1 }).exec();
   }
 
@@ -60,13 +61,14 @@ export class MealsService {
   //   since -> only meals logged or changed after that moment (the page's short polling: "anything new?")
   // A parent may only see their own child: children-service is asked with the parent's own
   // token and answers 403 for someone else's child, 404 for an unknown one.
-  async findByChild(childId: string, user: AuthUser, authorization?: string, day?: Date, since?: Date) {
+  async findByChild(childId: string, user: AuthUser, authorization?: string, day?: Date, since?: Date, mealType?: MealType) {
     if (user.role === 'parent') {
       await this.children.requireChild(childId, authorization);
     }
     const filter: Record<string, unknown> = { childId };
     if (day) filter.eatenAt = { $gte: dayRange(day).start, $lte: dayRange(day).end };
     if (since) filter.updatedAt = { $gt: since };
+    if (mealType) filter.mealType = mealType;
     return this.mealModel.find(filter).sort({ eatenAt: -1 }).exec();
   }
 

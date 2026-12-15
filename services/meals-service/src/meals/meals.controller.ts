@@ -18,6 +18,8 @@ import { ObjectIdPipe } from '../common/pipes/object-id.pipe.js';
 import { SincePipe } from '../common/pipes/since.pipe.js';
 import { CreateMealDto } from './dto/create-meal.dto.js';
 import { UpdateMealDto } from './dto/update-meal.dto.js';
+import { MealTypePipe } from './pipes/meal-type.pipe.js';
+import type { MealType } from './schemas/meal.schema.js';
 import { MealsService } from './meals.service.js';
 
 // Every route except GET /meals/summary needs a login token (401 without one) and one of the
@@ -38,12 +40,13 @@ export class MealsController {
     return this.mealsService.create(dto, user, authorization);
   }
 
-  // GET /meals                  -> all meals
-  // GET /meals?date=2026-12-14  -> one day's meals
+  // GET /meals                          -> all meals
+  // GET /meals?date=2026-12-14          -> one day's meals (also today, yesterday)
+  // GET /meals?date=today&mealType=lunch -> only the lunches
   @Get()
   @Roles('admin', 'teacher')
-  findAll(@Query('date', DayQueryPipe) day?: Date) {
-    return this.mealsService.findAll(day);
+  findAll(@Query('date', DayQueryPipe) day?: Date, @Query('mealType', MealTypePipe) mealType?: MealType) {
+    return this.mealsService.findAll(day, mealType);
   }
 
   // Today's counts for the whole nursery (no names, no ids). Open without a login (ISR page).
@@ -63,8 +66,9 @@ export class MealsController {
     @Headers('authorization') authorization?: string,
     @Query('date', DayQueryPipe) day?: Date,
     @Query('since', SincePipe) since?: Date,
+    @Query('mealType', MealTypePipe) mealType?: MealType,
   ) {
-    return this.mealsService.findByChild(childId, user, authorization, day, since);
+    return this.mealsService.findByChild(childId, user, authorization, day, since, mealType);
   }
 
   @Patch(':id')

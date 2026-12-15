@@ -65,9 +65,9 @@ marked *open*.
 | Method | Path | Who | What |
 | --- | --- | --- | --- |
 | POST | `/meals` | admin, teacher | Log a meal `{ childId, mealType, food, amount, notes?, eatenAt? }` |
-| GET | `/meals?date=` | admin, teacher | All meals, or one day's |
+| GET | `/meals?date=&mealType=` | admin, teacher | All meals, one day's, or one kind of meal |
 | GET | `/meals/summary` | open | Today's counts per meal type (no names), used by the ISR page |
-| GET | `/meals/child/:childId?date=&since=` | admin, teacher, parent | One child's meals |
+| GET | `/meals/child/:childId?date=&since=&mealType=` | admin, teacher, parent | One child's meals |
 | PATCH | `/meals/:id` | admin, teacher | Fix a meal |
 | DELETE | `/meals/:id` | admin, teacher | Delete a meal |
 
@@ -79,9 +79,9 @@ marked *open*.
 | --- | --- | --- | --- |
 | POST | `/naps` | admin, teacher | The child falls asleep `{ childId, startedAt?, notes? }` (400 if already asleep) |
 | PATCH | `/naps/:id/end` | admin, teacher | The child wakes up `{ endedAt?, quality?, notes? }` |
-| GET | `/naps?date=` | admin, teacher | All naps, or one day's |
+| GET | `/naps?date=&status=` | admin, teacher | All naps, one day's, or only `sleeping` / `finished` |
 | GET | `/naps/summary` | open | `{ sleepingNow, napsToday }` for today |
-| GET | `/naps/child/:childId?date=&since=` | admin, teacher, parent | One child's naps |
+| GET | `/naps/child/:childId?date=&since=&status=` | admin, teacher, parent | One child's naps |
 | PATCH | `/naps/:id` | admin, teacher | Fix a nap |
 | DELETE | `/naps/:id` | admin, teacher | Delete a nap |
 
@@ -144,28 +144,35 @@ ISR (`parent/meals`, 60 s) and SSG (`meal-nap-guidelines`).
 
 ## 7. NestJS building blocks and where they are used
 
-Both services have the same blocks in `src/common`. Only three files come from the team's shared kit
-(`services/_shared-auth`); everything else is written for these services and is not a copy of anyone else's.
+Both services have the same blocks in `src/common` (paths below are the same in `services/meals-service/src` and
+`services/naps-service/src`). **Shared** means the team's own kit in `services/_shared-auth` (Shahd), copied unchanged
+except for `.js` at the end of the imports, because the services are ES modules. **Custom** means written for these
+services. Where the code looks like Hala's `attendance-service`, I measured it (token comparison without comments):
+the three shared files are 100% the same on purpose; my filter is 44%, children client 49%, middleware 57%, pipes 59 to 64%.
 
-**From the shared kit** (the same three files for everyone, the only change is `.js` at the end of the imports because the
-services are ES modules): `auth/jwt-auth.guard.ts`, `auth/roles.guard.ts`, `auth/roles.decorator.ts`.
+| Component | File | Purpose | Shared or custom | Registered | Used |
+| --- | --- | --- | --- | --- | --- |
+| `JwtAuthGuard` | `common/auth/jwt-auth.guard.ts` | Checks the login token and saves `{ sub, role, name }` on the request. 401 without or with a bad token | **Shared** | Not directly: `AppAuthGuard` extends it | Every protected route, through `AppAuthGuard` |
+| `RolesGuard` | `common/auth/roles.guard.ts` | Lets a request in only if its role is in `@Roles(...)`. 403 otherwise | **Shared** | `APP_GUARD` in `common/common.module.ts` | Every route that has `@Roles` |
+| `@Roles(...)` | `common/auth/roles.decorator.ts` | Says which roles may call a route | **Shared** | Decorator, nothing to register | `meals.controller.ts`, `naps.controller.ts` |
+| `AppAuthGuard` | `common/auth/app-auth.guard.ts` | Runs the kit's `JwtAuthGuard` for the whole app, unless the route is `@Public()`. A new route is protected by default | Custom | `APP_GUARD` in `common/common.module.ts` | All routes |
+| `@Public()` | `common/auth/public.decorator.ts` | Opts one route out of the login check | Custom | Decorator | `GET /health`, `GET /meals/summary`, `GET /naps/summary` |
+| `@CurrentUser()` | `common/auth/current-user.decorator.ts` | Gives the token's user, or one field of it (`@CurrentUser('name')`) | Custom | Decorator | `POST` routes in both controllers (`recordedBy`, role checks) |
+| `ApiExceptionFilter` (+ `filters/problem.ts`) | `common/filters/` | One error shape `{ statusCode, error, message, details?, requestId, path, timestamp }`; Mongoose errors to 400, duplicate key to 409; unexpected errors logged and hidden as 500 | Custom | `APP_FILTER` in `common/common.module.ts` | Every error from any route, guard or pipe |
+| `RequestContextMiddleware` | `common/middleware/request-context.middleware.ts` | Gives each request an id (keeps a safe `X-Request-Id` from the gateway), sends it back, and logs one line with status, time and who asked | Custom | `consumer.apply(...).forRoutes('{*splat}')` in `common/common.module.ts` | Every request, before the guards |
+| `ServerTimingInterceptor` | `common/interceptors/server-timing.interceptor.ts` | Sends `Server-Timing: app;dur=...` and warns when a handler is slower than `SLOW_REQUEST_MS` (default 500 ms) | Custom | `APP_INTERCEPTOR` in `common/common.module.ts` | Every route handler |
+| `ObjectIdPipe` | `common/pipes/object-id.pipe.ts` | Checks `:id` is a real MongoDB id and names the parameter in the 400 | Custom | Used inline: `@Param('id', ObjectIdPipe)` | `PATCH` and `DELETE` routes (and `PATCH /naps/:id/end`) |
+| `DayQueryPipe` | `common/pipes/day-query.pipe.ts` | Reads `?date=` as `YYYY-MM-DD`, `today` or `yesterday` | Custom | Inline: `@Query('date', DayQueryPipe)` | `GET /meals`, `GET /naps`, and `/child/:childId` in both |
+| `SincePipe` | `common/pipes/since.pipe.ts` | Reads `?since=` as a date and time (the polling) | Custom | Inline: `@Query('since', SincePipe)` | `/child/:childId` in both |
+| `MealTypePipe` | `meals-service/src/meals/pipes/meal-type.pipe.ts` | Reads `?mealType=breakfast, lunch or snack` | Custom, **meals only** | Inline: `@Query('mealType', MealTypePipe)` | `GET /meals`, `GET /meals/child/:childId` |
+| `NapStatusPipe` | `naps-service/src/naps/pipes/nap-status.pipe.ts` | Reads `?status=sleeping or finished` (who is asleep right now) | Custom, **naps only** | Inline: `@Query('status', NapStatusPipe)` | `GET /naps`, `GET /naps/child/:childId` |
+| `ValidationPipe` + DTOs | `configure-app.ts`, `*/dto/*.ts` | Checks bodies, removes fields the DTO does not declare, turns dates into `Date` | Standard NestJS | `app.useGlobalPipes` in `configure-app.ts` (used by `main.ts` and the tests) | Every body |
+| CORS | `common/cors.ts` | Allows the websites in `FRONTEND_ORIGIN` and calls with no Origin; exposes `Server-Timing` and `X-Request-Id` | Custom | `app.enableCors(corsOptions(...))` in `configure-app.ts` | Every browser call |
+| `ChildrenDirectory` | `children-directory/children-directory.service.ts` | Provider that asks children-service for a child with the caller's token and translates its refusals (404, 403, 401, 400, 502, 503) | Custom | `providers` and `HttpModule` in `meals.module.ts` / `naps.module.ts` | `MealsService`, `NapsService` |
+| `HealthService` | `health/health.service.ts` | Pings MongoDB with its own `timeoutMS` (2 s) and reports uptime | Custom | `HealthModule` in `app.module.ts` | `GET /health` |
 
-**Written by me** (both services):
-
-| Block | File | What it does |
-| --- | --- | --- |
-| Global auth guard | `auth/app-auth.guard.ts` + `auth/public.decorator.ts` | Registers the kit's `JwtAuthGuard` once for the whole app (`APP_GUARD`), so every route needs a login unless it says `@Public()`. A new route cannot be left open by mistake. Only the health check and the summary are public. |
-| Custom param decorator | `auth/current-user.decorator.ts` | `@CurrentUser()` gives the token's user, `@CurrentUser('name')` gives one field. |
-| Exception filter | `filters/api-exception.filter.ts` + `filters/problem.ts` | One error shape: `{ statusCode, error, message, details?, requestId, path, timestamp }`. `details` lists every validation message, `requestId` matches the log line. Also turns Mongoose validation and cast errors into 400 and a duplicate key into 409. Unexpected errors are logged with the stack and shown as a plain 500. |
-| Middleware | `middleware/request-context.middleware.ts` | Gives every request an id (keeps the gateway's `X-Request-Id` if it looks safe), sends it back as a header, and writes one log line when the answer is sent: id, route, status, time and **who asked** (role and id). The log level follows the status (4xx warn, 5xx error). |
-| Interceptor | `interceptors/server-timing.interceptor.ts` | Sends the standard `Server-Timing` header and logs a warning for a handler slower than `SLOW_REQUEST_MS` (default 500 ms). |
-| Pipes | `pipes/object-id.pipe.ts`, `pipes/day-query.pipe.ts`, `pipes/since.pipe.ts` | `ObjectIdPipe` names the bad parameter in its error. `DayQueryPipe` reads `?date=` as `YYYY-MM-DD`, `today` or `yesterday`. `SincePipe` reads `?since=` for the polling. |
-| CORS | `cors.ts` | Allows the websites in `FRONTEND_ORIGIN` and calls without an Origin (other services), exposes `Server-Timing` and `X-Request-Id`. |
-| Provider (HTTP client) | `children-directory/children-directory.service.ts` | `requireChild(id, token)` asks children-service and translates its refusals with a lookup table (404, 403, 401, 400, 502, 503). |
-| Health | `health/health.service.ts` | Pings MongoDB with MongoDB's own `timeoutMS` and reports uptime. |
-
-**Standard NestJS parts:** modules (`*.module.ts`), controllers and services (`*.controller.ts`, `*.service.ts`), DTOs with the
-`ValidationPipe` (`dto/*.ts`, `configure-app.ts`), and `ConfigModule`, `MongooseModule` and `JwtModule` in `app.module.ts`.
+Standard NestJS parts: modules, controllers and services (`*.module.ts`, `*.controller.ts`, `*.service.ts`), and
+`ConfigModule`, `MongooseModule` and `JwtModule` (global, same `JWT_SECRET` as auth-service) in `app.module.ts`.
 
 Order for one request: middleware, `AppAuthGuard`, `RolesGuard`, interceptor, pipes, controller. Any error ends in the filter.
 
@@ -257,9 +264,9 @@ with `npm start`, Chrome at 1280 px wide, and 390 px for the phone ones).
 
 | Folder | Command | Tests |
 | --- | --- | --- |
-| `services/meals-service` | `npm test` | 80 unit |
+| `services/meals-service` | `npm test` | 87 unit |
 | `services/meals-service` | `npm run test:e2e` | 38 end to end |
-| `services/naps-service` | `npm test` | 80 unit |
+| `services/naps-service` | `npm test` | 85 unit |
 | `services/naps-service` | `npm run test:e2e` | 29 end to end |
 | `frontend` | `npm run build` | all pages build (`/meal-nap-guidelines` static, `/parent/meals` ISR 1m, `/parent/day` dynamic) |
 

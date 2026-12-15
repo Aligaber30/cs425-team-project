@@ -71,6 +71,14 @@ describe('NapsService', () => {
     expect(model.find).toHaveBeenCalledWith({ childId: 'c1', updatedAt: { $gt: since } });
   });
 
+  it('filters by sleeping or finished for the list and for a child', async () => {
+    const { service, model } = setup();
+    await service.findAll(undefined, 'sleeping');
+    expect(model.find).toHaveBeenLastCalledWith({ endedAt: null });
+    await service.findByChild('c1', teacher, 'Bearer t', undefined, undefined, 'finished');
+    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', endedAt: { $ne: null } });
+  });
+
   it('counts who is sleeping now', async () => {
     const { service, exec } = setup();
     exec.mockResolvedValue([{ endedAt: null }, { endedAt: new Date() }, { endedAt: null }]);

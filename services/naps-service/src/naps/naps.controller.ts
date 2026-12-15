@@ -19,6 +19,7 @@ import { SincePipe } from '../common/pipes/since.pipe.js';
 import { CreateNapDto } from './dto/create-nap.dto.js';
 import { EndNapDto } from './dto/end-nap.dto.js';
 import { UpdateNapDto } from './dto/update-nap.dto.js';
+import { NapStatusPipe, type NapStatus } from './pipes/nap-status.pipe.js';
 import { NapsService } from './naps.service.js';
 
 // Every route except GET /naps/summary needs a login token (401 without one) and one of the
@@ -40,12 +41,13 @@ export class NapsController {
     return this.napsService.start(dto, user, authorization);
   }
 
-  // GET /naps                  -> all naps
-  // GET /naps?date=2026-12-14  -> one day's naps
+  // GET /naps                          -> all naps
+  // GET /naps?date=2026-12-14          -> one day's naps (also today, yesterday)
+  // GET /naps?date=today&status=sleeping -> who is asleep right now
   @Get()
   @Roles('admin', 'teacher')
-  findAll(@Query('date', DayQueryPipe) day?: Date) {
-    return this.napsService.findAll(day);
+  findAll(@Query('date', DayQueryPipe) day?: Date, @Query('status', NapStatusPipe) status?: NapStatus) {
+    return this.napsService.findAll(day, status);
   }
 
   // Today's numbers for the whole nursery (no names, no ids). Open without a login (ISR page).
@@ -65,8 +67,9 @@ export class NapsController {
     @Headers('authorization') authorization?: string,
     @Query('date', DayQueryPipe) day?: Date,
     @Query('since', SincePipe) since?: Date,
+    @Query('status', NapStatusPipe) status?: NapStatus,
   ) {
-    return this.napsService.findByChild(childId, user, authorization, day, since);
+    return this.napsService.findByChild(childId, user, authorization, day, since, status);
   }
 
   // The child wakes up.

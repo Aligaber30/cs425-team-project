@@ -6,6 +6,7 @@ import type { AuthUser } from '../common/auth/jwt-auth.guard.js';
 import { CreateNapDto } from './dto/create-nap.dto.js';
 import { EndNapDto } from './dto/end-nap.dto.js';
 import { UpdateNapDto } from './dto/update-nap.dto.js';
+import type { NapStatus } from './pipes/nap-status.pipe.js';
 import { Nap } from './schemas/nap.schema.js';
 
 export interface NapSummary {
@@ -16,6 +17,9 @@ export interface NapSummary {
 }
 
 const NAP_NOT_FOUND = 'Nap not found';
+
+// "sleeping" is a nap with no end time yet, "finished" is one that has an end time.
+const endedAtFor = (status: NapStatus) => (status === 'sleeping' ? null : { $ne: null });
 
 // "Today" runs from 00:00:00.000 to 23:59:59.999 in the server's time zone
 // (set TZ=Africa/Cairo on the hosting platform).
@@ -66,8 +70,9 @@ export class NapsService {
   }
 
   // Newest first. With a day, only that day's naps.
-  findAll(day?: Date) {
-    const filter = day ? { startedAt: { $gte: dayRange(day).start, $lte: dayRange(day).end } } : {};
+  findAll(day?: Date, status?: NapStatus) {
+    const filter: Record<string, unknown> = day ? { startedAt: { $gte: dayRange(day).start, $lte: dayRange(day).end } } : {};
+    if (status) filter.endedAt = endedAtFor(status);
     return this.napModel.find(filter).sort({ startedAt: -1 }).exec();
   }
 
@@ -76,13 +81,14 @@ export class NapsService {
   //   since -> only naps started or changed after that moment (the page's short polling)
   // A parent may only see their own child: children-service is asked with the parent's own
   // token and answers 403 for someone else's child, 404 for an unknown one.
-  async findByChild(childId: string, user: AuthUser, authorization?: string, day?: Date, since?: Date) {
+  async findByChild(childId: string, user: AuthUser, authorization?: string, day?: Date, since?: Date, status?: NapStatus) {
     if (user.role === 'parent') {
       await this.children.requireChild(childId, authorization);
     }
     const filter: Record<string, unknown> = { childId };
     if (day) filter.startedAt = { $gte: dayRange(day).start, $lte: dayRange(day).end };
     if (since) filter.updatedAt = { $gt: since };
+    if (status) filter.endedAt = endedAtFor(status);
     return this.napModel.find(filter).sort({ startedAt: -1 }).exec();
   }
 

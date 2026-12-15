@@ -64,6 +64,14 @@ describe('MealsService', () => {
     expect(s).toMatchObject({ date: '2026-12-14', breakfast: 0, lunch: 2, snack: 1, total: 3 });
   });
 
+  it('filters by meal type for the list and for a child', async () => {
+    const { service, model } = setup();
+    await service.findAll(undefined, 'lunch');
+    expect(model.find).toHaveBeenLastCalledWith({ mealType: 'lunch' });
+    await service.findByChild('c1', teacher, 'Bearer t', undefined, undefined, 'snack');
+    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', mealType: 'snack' });
+  });
+
   it('answers 404 when changing or deleting an unknown meal', async () => {
     const { service } = setup();
     await expect(service.update('665f1c2e9b1e8a0012345678', {})).rejects.toThrow(NotFoundException);
