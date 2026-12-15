@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { JwtAuthGuard, type AuthUser } from '../common/auth/jwt-auth.guard.js';
 import { Roles } from '../common/auth/roles.decorator.js';
@@ -8,6 +9,7 @@ import { CreateLessonDto } from './dto/create-lesson.dto.js';
 import { UpdateLessonDto } from './dto/update-lesson.dto.js';
 import { LessonsService } from './lessons.service.js';
 
+@ApiTags('lessons')
 @Controller('lessons')
 export class LessonsController {
   constructor(private readonly lessons: LessonsService) {}
@@ -19,6 +21,7 @@ export class LessonsController {
   }
 
   @Get()
+  @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'teacher')
   findAll() {
@@ -26,6 +29,7 @@ export class LessonsController {
   }
 
   @Post()
+  @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'teacher')
   create(@Body() dto: CreateLessonDto, @CurrentUser() user: AuthUser) {
@@ -33,6 +37,7 @@ export class LessonsController {
   }
 
   @Patch(':id')
+  @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'teacher')
   update(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: UpdateLessonDto) {
@@ -40,6 +45,7 @@ export class LessonsController {
   }
 
   @Delete(':id')
+  @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'teacher')
   remove(@Param('id', ParseObjectIdPipe) id: string) {

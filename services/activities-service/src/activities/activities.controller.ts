@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { JwtAuthGuard, type AuthUser } from '../common/auth/jwt-auth.guard.js';
@@ -9,6 +10,8 @@ import { ActivitiesService } from './activities.service.js';
 import { StartActivityDto } from './dto/start-activity.dto.js';
 
 // Staff only: every route needs a login token of a teacher or an admin.
+@ApiTags('activities')
+@ApiBearerAuth()
 @Controller('activities')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin', 'teacher')
@@ -22,6 +25,7 @@ export class ActivitiesController {
 
   // The 50 newest, for all classes or for ?classroom=Butterflies.
   @Get()
+  @ApiQuery({ name: 'classroom', required: false })
   findAll(@Query('classroom') classroom?: string) {
     return this.activities.findAll(classroom);
   }
@@ -29,6 +33,7 @@ export class ActivitiesController {
   // The live classroom board (HTTP long polling). Without ?after= the answer comes at once; with
   // ?after=<version> it comes when the board is no longer that version, or after 25 seconds.
   @Get('board/:classroom')
+  @ApiQuery({ name: 'after', required: false, description: 'the version the browser already has' })
   board(
     @Param('classroom') classroom: string,
     @Query('after') after: string | undefined,

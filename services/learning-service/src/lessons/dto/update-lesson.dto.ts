@@ -1,4 +1,4 @@
-import { PartialType } from '@nestjs/mapped-types';
+import { PartialType } from '@nestjs/swagger';
 import { CreateLessonDto } from './create-lesson.dto.js';
 
 // Every field becomes optional, with the same rules when it is sent.
