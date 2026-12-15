@@ -1,7 +1,8 @@
 'use client';
 
-import ComingSoon from '@/components/ComingSoon';
+import MealsPage from '@/features/meals/MealsPage';
 
+// CSR: runs in the browser with the teacher's login.
 export default function Page() {
-  return <ComingSoon title="Meals" owner="Ali" service="meals-service" mode="CSR" />;
+  return <MealsPage />;
 }

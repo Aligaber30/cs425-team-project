@@ -1,7 +1,8 @@
 'use client';
 
-import ComingSoon from '@/components/ComingSoon';
+import NapsPage from '@/features/naps/NapsPage';
 
+// CSR: runs in the browser with the teacher's login.
 export default function Page() {
-  return <ComingSoon title="Naps" owner="Ali" service="naps-service" mode="CSR" />;
+  return <NapsPage />;
 }
