@@ -9,17 +9,14 @@ function setup() {
   const exec = vi.fn().mockResolvedValue([]);
   const sort = vi.fn(() => ({ exec }));
   const findOneExec = vi.fn().mockResolvedValue(null);
-  const findByIdExec = vi.fn().mockResolvedValue(null);
   const model = {
     create: vi.fn(async (d: object) => d),
     find: vi.fn(() => ({ sort, exec })),
     findOne: vi.fn(() => ({ exec: findOneExec })),
-    findById: vi.fn(() => ({ exec: findByIdExec })),
-    findByIdAndUpdate: vi.fn(() => ({ exec: vi.fn().mockResolvedValue(null) })),
-    findByIdAndDelete: vi.fn(() => ({ exec: vi.fn().mockResolvedValue(null) })),
+    findOneAndUpdate: vi.fn(() => ({ exec: vi.fn().mockResolvedValue(null) })),
   };
   const children = { requireChild: vi.fn().mockResolvedValue({ _id: 'c1' }) };
-  return { service: new NapsService(model as never, children as never), model, children, exec, findOneExec, findByIdExec };
+  return { service: new NapsService(model as never, children as never), model, children, exec, findOneExec };
 }
 
 describe('NapsService', () => {
@@ -40,20 +37,20 @@ describe('NapsService', () => {
   });
 
   it('ends a nap and saves how it went', async () => {
-    const { service, findByIdExec } = setup();
+    const { service, findOneExec } = setup();
     const nap = { startedAt: new Date('2026-12-14T10:00:00Z'), endedAt: null, quality: null, notes: '', save: vi.fn(async function (this: object) { return this; }) };
-    findByIdExec.mockResolvedValue(nap);
+    findOneExec.mockResolvedValue(nap);
     const ended = await service.end('665f1c2e9b1e8a0012345678', { endedAt: new Date('2026-12-14T11:00:00Z'), quality: 'restful' });
     expect(ended).toMatchObject({ quality: 'restful' });
     expect(nap.endedAt).toEqual(new Date('2026-12-14T11:00:00Z'));
   });
 
   it('refuses to end a nap twice, before it starts, or when it is unknown', async () => {
-    const { service, findByIdExec } = setup();
+    const { service, findOneExec } = setup();
     await expect(service.end('x', {})).rejects.toThrow(NotFoundException);
-    findByIdExec.mockResolvedValue({ startedAt: new Date(), endedAt: new Date() });
+    findOneExec.mockResolvedValue({ startedAt: new Date(), endedAt: new Date() });
     await expect(service.end('x', {})).rejects.toThrow(BadRequestException);
-    findByIdExec.mockResolvedValue({ startedAt: new Date('2026-12-14T10:00:00Z'), endedAt: null });
+    findOneExec.mockResolvedValue({ startedAt: new Date('2026-12-14T10:00:00Z'), endedAt: null });
     await expect(service.end('x', { endedAt: new Date('2026-12-14T09:00:00Z') })).rejects.toThrow(BadRequestException);
   });
 
@@ -74,9 +71,24 @@ describe('NapsService', () => {
   it('filters by sleeping or finished for the list and for a child', async () => {
     const { service, model } = setup();
     await service.findAll(undefined, 'sleeping');
-    expect(model.find).toHaveBeenLastCalledWith({ endedAt: null });
+    expect(model.find).toHaveBeenLastCalledWith({ deletedAt: null, endedAt: null });
     await service.findByChild('c1', teacher, 'Bearer t', undefined, undefined, 'finished');
-    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', endedAt: { $ne: null } });
+    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', deletedAt: null, endedAt: { $ne: null } });
+  });
+
+  it('deleting only sets deletedAt, so the parent\'s page can still hear about it with ?since', async () => {
+    const { service, model } = setup();
+    model.findOneAndUpdate.mockReturnValueOnce({ exec: vi.fn().mockResolvedValue({ _id: 'n1', deletedAt: new Date() }) });
+    await service.remove('665f1c2e9b1e8a0012345678');
+    expect(model.findOneAndUpdate).toHaveBeenCalledWith({ _id: '665f1c2e9b1e8a0012345678', deletedAt: null }, { deletedAt: expect.any(Date) }, { returnDocument: 'after' });
+    await service.findByChild('c1', teacher, 'Bearer t');
+    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', deletedAt: null });
+  });
+
+  it('a deleted nap does not count as "already asleep"', async () => {
+    const { service, model } = setup();
+    await service.start({ childId: 'c1' }, teacher);
+    expect(model.findOne).toHaveBeenCalledWith({ childId: 'c1', endedAt: null, deletedAt: null });
   });
 
   it('counts who is sleeping now', async () => {

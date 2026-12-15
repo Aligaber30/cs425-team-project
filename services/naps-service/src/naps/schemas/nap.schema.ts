@@ -31,6 +31,12 @@ export class Nap {
   // Name of the teacher who logged it (from the login token).
   @Prop({ required: true, trim: true })
   recordedBy: string;
+
+  // Deleting a nap only sets this time (it changes updatedAt too). The parent's page asks "what changed since
+  // my last answer?", so a deleted nap is sent once more with deletedAt set and the page can remove it.
+  // Every other read leaves deleted naps out.
+  @Prop({ type: Date, default: null })
+  deletedAt: Date | null;
 }
 
 export const NapSchema = SchemaFactory.createForClass(Nap);

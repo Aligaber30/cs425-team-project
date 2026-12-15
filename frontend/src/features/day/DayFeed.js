@@ -8,11 +8,11 @@ import AsyncView from '@/components/ui/AsyncView';
 import { formatTime, friendlyError } from '@/features/attendance/format';
 import { amountTone, labelOf, MEAL_AMOUNTS, MEAL_TYPES, NAP_QUALITIES, napLength } from './labels';
 import styles from './day.module.css';
-import { useChildDay } from './useChildDay';
+import { POLL_MS, useChildDay } from './useChildDay';
 
 // parent/day: "my child's day", live. The server (SSR) gave us the parent's children and the first
 // child's day; from then on the browser asks meals-service and naps-service "anything new?" every
-// 5 seconds (short polling), so a meal or a nap the teacher saves appears without reloading.
+// 4 seconds (short polling), so a meal or a nap the teacher saves, changes or deletes shows up without reloading.
 export default function DayFeed({ parentName, children, initial, error }) {
   const [chosenId, setChosenId] = useState('');
   const chosen = children.find((c) => c._id === chosenId) || children[0];
@@ -59,7 +59,7 @@ function ChildDay({ child, initial }) {
     <Panel
       title={`${child.name}'s day`}
       actions={
-        <span className={`pill ${error ? 'pink' : 'green'}`} title="This page asks for news every 5 seconds">
+        <span className={`pill ${error ? 'pink' : 'green'}`} title={`This page asks for news every ${POLL_MS / 1000} seconds`}>
           {error ? 'Connection lost, retrying' : `Updated ${checkedAt ? formatTime(checkedAt) : '…'}`}
         </span>
       }

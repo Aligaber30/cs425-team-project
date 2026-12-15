@@ -25,7 +25,7 @@ describe('meals-service (end to end)', () => {
     await children.close();
   });
   beforeEach(() => {
-    for (const row of model.all()) void model.findByIdAndDelete(row._id).exec();
+    model.clear();
     children.requests.length = 0;
   });
 
@@ -266,14 +266,36 @@ describe('meals-service (end to end)', () => {
       expect(missing.body.message).toBe('Meal not found');
     });
 
-    it('deletes a meal once, and the second try is 404', async () => {
+    it('deleting a meal takes it out of every list, and the second try is 404', async () => {
       const { body: meal } = await post(lunch());
       const del = () => request(url).delete(`/meals/${meal._id}`).set('Authorization', bearer('admin'));
       const first = await del();
       expect(first.status).toBe(200);
-      expect(first.body._id).toBe(meal._id);
-      expect(model.size).toBe(0);
+      expect(first.body).toMatchObject({ _id: meal._id, deletedAt: expect.any(String) });
+      expect((await request(url).get('/meals').set('Authorization', bearer('teacher'))).body).toEqual([]);
+      expect((await request(url).get(`/meals/child/${LINA._id}`).set('Authorization', bearer('parent', 'mona'))).body).toEqual([]);
+      expect((await request(url).get('/meals/summary')).body.total).toBe(0);
       expect((await del()).status).toBe(404);
+    });
+
+    it('a deleted meal can no longer be changed (404)', async () => {
+      const { body: meal } = await post(lunch());
+      await request(url).delete(`/meals/${meal._id}`).set('Authorization', bearer('teacher'));
+      const res = await request(url).patch(`/meals/${meal._id}`).set('Authorization', bearer('teacher')).send({ amount: 'all' });
+      expect(res.status).toBe(404);
+    });
+
+    it('a deleted meal is sent once more with deletedAt when the parent polls with ?since, so the page can remove it', async () => {
+      const { body: meal } = await post(lunch(LINA._id, { food: 'Soup' }));
+      const parent = bearer('parent', 'mona');
+      const seen = (await request(url).get(`/meals/child/${LINA._id}`).set('Authorization', parent)).body[0].updatedAt;
+      await wait(15);
+      await request(url).delete(`/meals/${meal._id}`).set('Authorization', bearer('teacher'));
+      const news = await request(url).get(`/meals/child/${LINA._id}?since=${encodeURIComponent(seen)}`).set('Authorization', parent);
+      expect(news.body).toHaveLength(1);
+      expect(news.body[0]).toMatchObject({ _id: meal._id, food: 'Soup', deletedAt: expect.any(String) });
+      // ...and it is still not there for anyone who asks for the day without ?since
+      expect((await request(url).get(`/meals/child/${LINA._id}?date=today`).set('Authorization', parent)).body).toEqual([]);
     });
   });
 

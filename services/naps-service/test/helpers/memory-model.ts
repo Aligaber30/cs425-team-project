@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
 
 // A small in-memory stand-in for a Mongoose model, so the end-to-end tests never need a database.
-// It supports exactly what meals-service and naps-service call: create, find(+sort), findOne, findById
-// (with save), findByIdAndUpdate and findByIdAndDelete, and the filters they use (equality, null,
-// $gt, $gte, $lt, $lte on dates).
+// It supports exactly what meals-service and naps-service call: create, find(+sort), findOne and findById
+// (with save) and findOneAndUpdate, and the filters they use (equality, null, $ne, and $gt, $gte, $lt,
+// $lte on dates). Nothing is ever removed: both services delete by setting deletedAt.
 export type Doc = Record<string, unknown> & { _id: string; createdAt: Date; updatedAt: Date };
 type Filter = Record<string, unknown>;
 
@@ -15,7 +15,10 @@ function matches(doc: Doc, filter: Filter): boolean {
     if (wanted === null) return actual === null || actual === undefined;
     if (wanted instanceof Date) return time(actual) === wanted.getTime();
     if (typeof wanted === 'object') {
-      if ('$ne' in wanted) return (wanted as { $ne: unknown }).$ne === null ? actual !== null && actual !== undefined : actual !== (wanted as { $ne: unknown }).$ne;
+      if ('$ne' in wanted) {
+        const not = (wanted as { $ne: unknown }).$ne;
+        return not === null ? actual !== null && actual !== undefined : actual !== not;
+      }
       const range = wanted as Record<string, Date>;
       const t = time(actual);
       return (
@@ -33,6 +36,10 @@ export class MemoryModel {
   private readonly rows = new Map<string, Doc>();
 
   constructor(private readonly defaults: Record<string, unknown> = {}) {}
+
+  clear() {
+    this.rows.clear();
+  }
 
   get size() {
     return this.rows.size;
@@ -62,47 +69,41 @@ export class MemoryModel {
     };
   }
 
-  findOne(filter: Filter) {
-    return { exec: async () => this.find(filter).exec().then((list) => list[0] ?? null) };
+  // Like Mongoose, the document you get back has save(), which writes your changes back.
+  private live(row: Doc) {
+    const doc = { ...row } as Doc & { save: () => Promise<Doc> };
+    doc.save = async () => {
+      const { save: _save, ...plain } = doc;
+      const saved = { ...plain, updatedAt: new Date() } as Doc;
+      this.rows.set(saved._id, saved);
+      return { ...saved };
+    };
+    return doc;
   }
 
-  // Like Mongoose, the document you get back has save(), which writes your changes back.
-  findById(id: string) {
+  findOne(filter: Filter) {
     return {
       exec: async () => {
-        const row = this.rows.get(id);
-        if (!row) return null;
-        const live = { ...row } as Doc & { save: () => Promise<Doc> };
-        live.save = async () => {
-          const { save: _save, ...plain } = live;
-          const saved = { ...plain, updatedAt: new Date() } as Doc;
-          this.rows.set(id, saved);
-          return { ...saved };
-        };
-        return live;
+        const row = [...this.rows.values()].find((d) => matches(d, filter));
+        return row ? this.live(row) : null;
       },
     };
   }
 
-  findByIdAndUpdate(id: string, update: Record<string, unknown>) {
+  findById(id: string) {
+    return this.findOne({ _id: id });
+  }
+
+  // Changes the first document that matches the filter and returns it as it is after the change.
+  findOneAndUpdate(filter: Filter, update: Record<string, unknown>) {
     return {
       exec: async () => {
-        const row = this.rows.get(id);
+        const row = [...this.rows.values()].find((d) => matches(d, filter));
         if (!row) return null;
         const defined = Object.fromEntries(Object.entries(update).filter(([, v]) => v !== undefined));
         const changed = { ...row, ...defined, updatedAt: new Date() } as Doc;
-        this.rows.set(id, changed);
+        this.rows.set(changed._id, changed);
         return { ...changed };
-      },
-    };
-  }
-
-  findByIdAndDelete(id: string) {
-    return {
-      exec: async () => {
-        const row = this.rows.get(id) ?? null;
-        this.rows.delete(id);
-        return row ? { ...row } : null;
       },
     };
   }

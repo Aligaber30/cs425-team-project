@@ -42,7 +42,7 @@ export class NapsService {
   // and a child that is already asleep cannot start a second nap (409-like 400).
   async start(dto: CreateNapDto, user: AuthUser, authorization?: string) {
     await this.children.requireChild(dto.childId, authorization);
-    const open = await this.napModel.findOne({ childId: dto.childId, endedAt: null }).exec();
+    const open = await this.napModel.findOne({ childId: dto.childId, endedAt: null, deletedAt: null }).exec();
     if (open) throw new BadRequestException('This child is already asleep. End that nap first.');
     return this.napModel.create({
       childId: dto.childId,
@@ -56,7 +56,7 @@ export class NapsService {
 
   // The child wakes up.
   async end(id: string, dto: EndNapDto) {
-    const nap = await this.napModel.findById(id).exec();
+    const nap = await this.napModel.findOne({ _id: id, deletedAt: null }).exec();
     if (!nap) throw new NotFoundException(NAP_NOT_FOUND);
     if (nap.endedAt) throw new BadRequestException('This nap has already ended');
     const endedAt = dto.endedAt ?? new Date();
@@ -71,14 +71,16 @@ export class NapsService {
 
   // Newest first. With a day, only that day's naps.
   findAll(day?: Date, status?: NapStatus) {
-    const filter: Record<string, unknown> = day ? { startedAt: { $gte: dayRange(day).start, $lte: dayRange(day).end } } : {};
+    const filter: Record<string, unknown> = { deletedAt: null };
+    if (day) filter.startedAt = { $gte: dayRange(day).start, $lte: dayRange(day).end };
     if (status) filter.endedAt = endedAtFor(status);
     return this.napModel.find(filter).sort({ startedAt: -1 }).exec();
   }
 
   // One child's naps, newest first.
   //   day   -> only that day (the parent's page uses today)
-  //   since -> only naps started or changed after that moment (the page's short polling)
+  //   since -> only naps started, changed or DELETED after that moment (the page's short polling).
+  //            Deleted naps come back with deletedAt set, so the page can remove them.
   // A parent may only see their own child: children-service is asked with the parent's own
   // token and answers 403 for someone else's child, 404 for an unknown one.
   async findByChild(childId: string, user: AuthUser, authorization?: string, day?: Date, since?: Date, status?: NapStatus) {
@@ -86,6 +88,7 @@ export class NapsService {
       await this.children.requireChild(childId, authorization);
     }
     const filter: Record<string, unknown> = { childId };
+    if (!since) filter.deletedAt = null; // without ?since a deleted nap is simply not there
     if (day) filter.startedAt = { $gte: dayRange(day).start, $lte: dayRange(day).end };
     if (since) filter.updatedAt = { $gt: since };
     if (status) filter.endedAt = endedAtFor(status);
@@ -95,7 +98,7 @@ export class NapsService {
   // Today's numbers for the whole nursery, without names or ids. Open without a login (ISR page).
   async summary(now = new Date()): Promise<NapSummary> {
     const { start, end } = dayRange(now);
-    const naps = await this.napModel.find({ startedAt: { $gte: start, $lte: end } }).exec();
+    const naps = await this.napModel.find({ deletedAt: null, startedAt: { $gte: start, $lte: end } }).exec();
     const pad = (n: number) => String(n).padStart(2, '0');
     return {
       date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
@@ -107,14 +110,17 @@ export class NapsService {
 
   async update(id: string, dto: UpdateNapDto) {
     const nap = await this.napModel
-      .findByIdAndUpdate(id, dto, { returnDocument: 'after', runValidators: true })
+      .findOneAndUpdate({ _id: id, deletedAt: null }, dto, { returnDocument: 'after', runValidators: true })
       .exec();
     if (!nap) throw new NotFoundException(NAP_NOT_FOUND);
     return nap;
   }
 
+  // Soft delete: the nap stays in the database with deletedAt set (see the schema). Deleting twice is a 404.
   async remove(id: string) {
-    const nap = await this.napModel.findByIdAndDelete(id).exec();
+    const nap = await this.napModel
+      .findOneAndUpdate({ _id: id, deletedAt: null }, { deletedAt: new Date() }, { returnDocument: 'after' })
+      .exec();
     if (!nap) throw new NotFoundException(NAP_NOT_FOUND);
     return nap;
   }

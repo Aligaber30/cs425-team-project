@@ -24,7 +24,7 @@ describe('naps-service (end to end)', () => {
     await children.close();
   });
   beforeEach(() => {
-    for (const row of model.all()) void model.findByIdAndDelete(row._id).exec();
+    model.clear();
     children.requests.length = 0;
   });
 
@@ -252,12 +252,36 @@ describe('naps-service (end to end)', () => {
       expect(asParent.body).toHaveLength(1);
     });
 
-    it('deletes a nap once, and the second try is 404', async () => {
+    it('deleting a nap takes it out of every list, and the second try is 404', async () => {
       const { body: nap } = await start();
       const del = () => request(url).delete(`/naps/${nap._id}`).set('Authorization', teacher);
-      expect((await del()).status).toBe(200);
-      expect(model.size).toBe(0);
+      const first = await del();
+      expect(first.status).toBe(200);
+      expect(first.body).toMatchObject({ _id: nap._id, deletedAt: expect.any(String) });
+      expect((await request(url).get('/naps').set('Authorization', teacher)).body).toEqual([]);
+      expect((await request(url).get(`/naps/child/${LINA._id}`).set('Authorization', bearer('parent', 'mona'))).body).toEqual([]);
+      expect((await request(url).get('/naps/summary')).body).toMatchObject({ sleepingNow: 0, napsToday: 0 });
       expect((await del()).status).toBe(404);
+    });
+
+    it('a deleted nap cannot be ended or changed (404), and a child whose sleeping nap was deleted can start a new one', async () => {
+      const { body: nap } = await start();
+      await request(url).delete(`/naps/${nap._id}`).set('Authorization', teacher);
+      expect((await end(nap._id)).status).toBe(404);
+      expect((await request(url).patch(`/naps/${nap._id}`).set('Authorization', teacher).send({ notes: 'x' })).status).toBe(404);
+      expect((await start()).status).toBe(201);
+    });
+
+    it('a deleted nap is sent once more with deletedAt when the parent polls with ?since, so the page can remove it', async () => {
+      const { body: nap } = await start();
+      const parent = bearer('parent', 'mona');
+      const seen = (await request(url).get(`/naps/child/${LINA._id}`).set('Authorization', parent)).body[0].updatedAt;
+      await wait(15);
+      await request(url).delete(`/naps/${nap._id}`).set('Authorization', teacher);
+      const news = await request(url).get(`/naps/child/${LINA._id}?since=${encodeURIComponent(seen)}`).set('Authorization', parent);
+      expect(news.body).toHaveLength(1);
+      expect(news.body[0]).toMatchObject({ _id: nap._id, deletedAt: expect.any(String) });
+      expect((await request(url).get(`/naps/child/${LINA._id}?status=sleeping`).set('Authorization', parent)).body).toEqual([]);
     });
   });
 

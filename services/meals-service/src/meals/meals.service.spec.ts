@@ -11,8 +11,7 @@ function setup() {
   const model = {
     create: vi.fn(async (d: object) => d),
     find: vi.fn(() => ({ sort, exec })),
-    findByIdAndUpdate: vi.fn(() => ({ exec: vi.fn().mockResolvedValue(null) })),
-    findByIdAndDelete: vi.fn(() => ({ exec: vi.fn().mockResolvedValue(null) })),
+    findOneAndUpdate: vi.fn(() => ({ exec: vi.fn().mockResolvedValue(null) })),
   };
   const children = { requireChild: vi.fn().mockResolvedValue({ _id: 'c1' }) };
   const service = new MealsService(model as never, children as never);
@@ -67,9 +66,20 @@ describe('MealsService', () => {
   it('filters by meal type for the list and for a child', async () => {
     const { service, model } = setup();
     await service.findAll(undefined, 'lunch');
-    expect(model.find).toHaveBeenLastCalledWith({ mealType: 'lunch' });
+    expect(model.find).toHaveBeenLastCalledWith({ deletedAt: null, mealType: 'lunch' });
     await service.findByChild('c1', teacher, 'Bearer t', undefined, undefined, 'snack');
-    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', mealType: 'snack' });
+    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', deletedAt: null, mealType: 'snack' });
+  });
+
+  it('deleting only sets deletedAt, so the parent\'s page can still hear about it with ?since', async () => {
+    const { service, model } = setup();
+    model.findOneAndUpdate.mockReturnValueOnce({ exec: vi.fn().mockResolvedValue({ _id: 'm1', deletedAt: new Date() }) });
+    await service.remove('665f1c2e9b1e8a0012345678');
+    expect(model.findOneAndUpdate).toHaveBeenCalledWith({ _id: '665f1c2e9b1e8a0012345678', deletedAt: null }, { deletedAt: expect.any(Date) }, { returnDocument: 'after' });
+    await service.findByChild('c1', teacher, 'Bearer t', undefined, new Date('2026-12-14T08:00:00Z'));
+    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', updatedAt: { $gt: new Date('2026-12-14T08:00:00Z') } }); // no deletedAt filter
+    await service.findByChild('c1', teacher, 'Bearer t');
+    expect(model.find).toHaveBeenLastCalledWith({ childId: 'c1', deletedAt: null });
   });
 
   it('answers 404 when changing or deleting an unknown meal', async () => {
