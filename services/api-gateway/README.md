@@ -36,7 +36,7 @@ Login is still checked **inside each service** (with the shared `JWT_SECRET`), s
 | `/messages` | messaging-service | `MESSAGING_SERVICE_URL` (http://localhost:4007) |
 | `/reports` | reports-service | `REPORTS_SERVICE_URL` (http://localhost:4008) |
 | `/activities` | activities-service | `ACTIVITIES_SERVICE_URL` (http://localhost:4009) |
-| `/lessons` | learning-service | `LEARNING_SERVICE_URL` (http://localhost:4010) |
+| `/lessons` and `/grades` | learning-service | `LEARNING_SERVICE_URL` (http://localhost:4010) |
 
 ### Plug in your service (teammates, 2 minutes)
 

@@ -26,7 +26,7 @@ Every page already exists as a placeholder, so nobody has to create files or edi
 | `attendance-rules`, `admin/children`, `teacher/scan`, `parent/children`, `parent/attendance` | Hala |
 | `daily-routine`, `teacher/meals`, `teacher/naps`, `parent/day`, `parent/meals` | Ali |
 | `help`, `announcements`, `teacher/reports`, `teacher/chat`, `parent/reports`, `parent/chat` | Member 4 |
-| `learning`, `teacher/activities`, `teacher/lessons`, `teacher/board`, `parent/lessons`, `parent/grades` | Member 5 |
+| `learning`, `teacher/activities`, `teacher/lessons`, `teacher/board`, `parent/lessons`, `parent/grades` | Eyad |
 
 ## Rules so we do not get merge conflicts
 

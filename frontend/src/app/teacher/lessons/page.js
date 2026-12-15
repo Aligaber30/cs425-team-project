@@ -1,7 +1,6 @@
-'use client';
+import LessonsPage from '@/features/learning/LessonsPage';
 
-import ComingSoon from '@/components/ComingSoon';
-
+// CSR: LessonsPage is a 'use client' component that loads its data in the browser.
 export default function Page() {
-  return <ComingSoon title="Lessons" owner="Member 5" service="learning-service" mode="CSR" />;
+  return <LessonsPage />;
 }

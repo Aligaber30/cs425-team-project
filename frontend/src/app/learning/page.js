@@ -1,7 +1,9 @@
-import ComingSoon from '@/components/ComingSoon';
+import HowWeLearnPage from '@/features/learning/HowWeLearnPage';
 
-// SSG: the page is built once when the site is built.
+// SSG: plain text, the same for everyone, so the page is built once when the site is built.
+export const dynamic = 'force-static';
+export const metadata = { title: 'How we learn · WWS Nursery' };
 
 export default function Page() {
-  return <ComingSoon title="How we learn" owner="Member 5" service="learning-service" mode="SSG" />;
+  return <HowWeLearnPage />;
 }

@@ -1,0 +1,61 @@
+/* Layout for the activity, board, lesson and grade pages. Colours only come from the shared
+   variables in globals.css (DESIGN.md). */
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.nowrap,
+.nowrap :global(.button) {
+  white-space: nowrap;
+}
+
+/* The board is read from across the room, so everything on it is large. */
+.board {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+.board h3 {
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  overflow-wrap: anywhere;
+}
+.countdown {
+  font-family: var(--font-display-stack);
+  font-size: clamp(3.5rem, 14vw, 8rem);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.board progress {
+  width: min(480px, 100%);
+  height: 14px;
+  accent-color: var(--blue);
+}
+.details {
+  font-size: 1.15rem;
+  color: var(--text);
+  max-width: 50ch;
+  overflow-wrap: anywhere;
+}
+
+.list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--text);
+}
+.stack {
+  display: grid;
+  gap: 1rem;
+}
+.notice {
+  margin-bottom: 1rem;
+}
