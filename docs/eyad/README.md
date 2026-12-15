@@ -86,6 +86,13 @@ Browser calls go through the gateway: `http://localhost:4000/<path>`. Protected 
 Lists are plain arrays, newest first. Every error has the shape `{ "statusCode": 404, "message": "Activity not found" }`, and
 every answer carries an `X-Request-Id` header.
 
+Both services also have an interactive Swagger page at `/docs` (`src/swagger.ts`): http://localhost:4009/docs and
+http://localhost:4010/docs. Click **Authorize** and paste a login token to try the protected routes.
+
+| activities-service | learning-service |
+| --- | --- |
+| ![Swagger page of activities-service](screenshots/10-swagger-activities-service.png) | ![Swagger page of learning-service](screenshots/11-swagger-learning-service.png) |
+
 Common answers: `400` invalid input or bad id, `401` no or expired token, `403` wrong role or someone else's child, `404` not found.
 
 ### 3.1 activities-service (port 4009)
@@ -230,6 +237,16 @@ run on the server. That also works when a free host puts the service to sleep.
 | `note` | String | default empty |
 | `teacherId`, `teacherName` | String | from the login token |
 
+### 4.4 The collections in MongoDB Atlas
+
+Sample data saved through the gateway on 15 December 2026.
+
+![activities_db, collection activities](screenshots/14-atlas-activities.jpg)
+
+![learning_db, collection lessons](screenshots/16-atlas-lessons.jpg)
+
+![learning_db, collection grades](screenshots/15-atlas-grades.jpg)
+
 ---
 
 ## 5. The real-time feature: live classroom board (HTTP long polling)
@@ -309,7 +326,7 @@ Automated: the group "long polling" in `services/activities-service/test/activit
 | `/teacher/lessons` | **CSR** | add, edit and delete lessons and grades, with instant feedback |
 | `/parent/grades` | **SSR** (`dynamic = 'force-dynamic'`) | private and different for every parent. The server reads the HTTP-only login cookie and sends the page already filled in. Not logged in: `/login` |
 | `/parent/lessons` | **ISR** (`revalidate = 60`) | the same plan for every family, and it changes a few times a day. It is built once and rebuilt in the background at most every 60 seconds |
-| `/learning` | **SSG** (`dynamic = 'force-static'`) | plain text, built once |
+| `/learning` | **SSG** (`dynamic = 'force-static'`) | plain text, built once. **The text is a placeholder** written for this project, until the nursery gives the real one |
 
 **Why the plan is public.** A page that is rebuilt in the background has no visitor and so no login. `GET /lessons/plan` therefore
 needs no token and holds nothing private: no ids and no children.
@@ -424,9 +441,13 @@ users-service (`frontend/src/features/activities/useClassrooms.js`).
 **How to test**
 
 1. As a teacher, open **Lessons**, **Grades**, and grade a child. Log in as that child's parent: the grade is on **Grades**.
-2. With the parent's token, call `GET /grades/child/<another child's id>`: `403`.
+2. With the parent's token, call `GET /grades/child/<another child's id>`: `403` (screenshot below).
 3. Stop children-service and save a grade: `503`, nothing is saved.
 4. Automated: `services/learning-service/test/grades.e2e-spec.ts`, with a small fake children-service on a real port.
+
+A parent asks for another family's child in Swagger. (The `curl` line is left out because it holds the login token.)
+
+![403 You can only see your own children](screenshots/13-403-another-familys-child.png)
 
 ---
 
@@ -484,7 +505,10 @@ cd services\api-gateway && npm install && npm run start:dev           (port 4000
 cd frontend && npm install && npm run dev                             (port 3000)
 ```
 
-`http://localhost:4009/health` and `http://localhost:4010/health` should show `{"status":"ok"}`.
+`http://localhost:4009/health` and `http://localhost:4010/health` should show `{"status":"ok"}`, and
+`http://localhost:4000/health` should show both as `up`. (Here messaging and reports are `down`: they were not built yet.)
+
+![The gateway's health page](screenshots/12-gateway-health.png)
 
 **3. Try it:**
 
@@ -504,13 +528,100 @@ cd frontend && npm install && npm run dev                             (port 3000
 | `services/api-gateway` | `npm run test:e2e` | 20, one of them for `/lessons` and `/grades` |
 | `frontend` | `npm run build` | all pages build |
 
+**The real results, 15 December 2026** (`npm test -- --reporter=verbose`)
+
+| Service | Result |
+| --- | --- |
+| activities-service | `Test Files 1 passed (1)`, `Tests 26 passed (26)` |
+| learning-service | `Test Files 2 passed (2)`, `Tests 23 passed (23)` |
+
+<details>
+<summary>activities-service: the full output</summary>
+
+```
+RUN  v4.1.12 services/activities-service
+
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > who may call it > post /activities: 401 without a token, 403 for a parent 134ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > who may call it > get /activities: 401 without a token, 403 for a parent 12ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > who may call it > get /activities/board/Butterflies: 401 without a token, 403 for a parent 13ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > who may call it > patch /activities/665f1c2e9b1e8a0012345678/end: 401 without a token, 403 for a parent 11ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > who may call it > delete /activities/665f1c2e9b1e8a0012345678: 401 without a token, 403 for a parent 11ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > starting an activity puts it on the board of that class only 30ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > a class has one live activity: starting another ends the first, other classes go on 20ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > leaves the board by itself when the time is up 12ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > ending takes it off the board; ending it again does not move the end time 16ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > long polling: ?after=<version> > answers at once when the browser has an old version 16ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > long polling: ?after=<version> > waits, then answers the moment an activity starts, is ended or is deleted 336ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > long polling: ?after=<version> > another class starting something does not wake it 410ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > long polling: ?after=<version> > answers when the time is up, without anybody touching it 311ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > long polling: ?after=<version> > answers with the same version when nothing happens, and leaves no listener behind 188ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > long polling: ?after=<version> > stops waiting when the browser goes away 213ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > lists all activities or one class, and deletes one 19ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > refuses an empty title with 400 and saves nothing 8ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > refuses no classroom with 400 and saves nothing 7ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > refuses 0 minutes with 400 and saves nothing 7ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > refuses more than 3 hours with 400 and saves nothing 6ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > refuses half a minute with 400 and saves nothing 12ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > refuses minutes as text with 400 and saves nothing 12ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > refuses a title that is not text with 400 and saves nothing 7ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > cleans spaces and ignores fields the DTO does not have 8ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > a bad id is 400, and every answer carries a request id 6ms
+ ✓ test/activities.e2e-spec.ts > activities-service (e2e) > GET /health is open, and 503 when the database is gone 9ms
+
+ Test Files  1 passed (1)
+      Tests  26 passed (26)
+   Start at  22:53:52
+   Duration  3.44s (transform 130ms, setup 0ms, import 1.46s, tests 1.84s, environment 0ms)
+```
+
+</details>
+
+<details>
+<summary>learning-service: the full output</summary>
+
+```
+RUN  v4.1.12 services/learning-service
+
+ ✓ test/lessons.e2e-spec.ts > days > uses the day in Cairo, not in UTC 1ms
+ ✓ test/lessons.e2e-spec.ts > days > crosses a year 0ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > saves a grade after asking children-service with the teacher's own token 166ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > a child that does not exist: the grade is not saved 30ms
+ ✓ test/lessons.e2e-spec.ts > lessons (e2e) > post /lessons: 401 without a token, 403 for a parent 150ms
+ ✓ test/lessons.e2e-spec.ts > lessons (e2e) > get /lessons: 401 without a token, 403 for a parent 16ms
+ ✓ test/lessons.e2e-spec.ts > lessons (e2e) > patch /lessons/665f1c2e9b1e8a0012345678: 401 without a token, 403 for a parent 13ms
+ ✓ test/lessons.e2e-spec.ts > lessons (e2e) > delete /lessons/665f1c2e9b1e8a0012345678: 401 without a token, 403 for a parent 12ms
+ ✓ test/lessons.e2e-spec.ts > lessons (e2e) > a teacher adds, changes, lists and deletes a lesson 54ms
+ ✓ test/lessons.e2e-spec.ts > lessons (e2e) > refuses a day that does not exist with 400 11ms
+ ✓ test/lessons.e2e-spec.ts > lessons (e2e) > refuses a day with a time with 400 10ms
+ ✓ test/lessons.e2e-spec.ts > lessons (e2e) > refuses an empty title with 400 9ms
+ ✓ test/lessons.e2e-spec.ts > lessons (e2e) > refuses no subject with 400 11ms
+ ✓ test/lessons.e2e-spec.ts > lessons (e2e) > the public plan needs no login, covers 7 days and holds no ids 22ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > an error in children-service: the grade is not saved 21ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > no answer in time: the grade is not saved 317ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > a parent reads their own child's grades, never another child's 40ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > shows nothing when children-service is down 17ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > only staff may add, list all or delete; nobody without a token 26ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > staff list and delete grades 29ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > refuses an unknown grade with 400 before asking children-service 12ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > refuses a bad child id with 400 before asking children-service 9ms
+ ✓ test/grades.e2e-spec.ts > grades (e2e) > refuses an empty subject with 400 before asking children-service 11ms
+
+ Test Files  2 passed (2)
+      Tests  23 passed (23)
+   Start at  22:55:15
+   Duration  2.49s (transform 249ms, setup 0ms, import 3.29s, tests 995ms, environment 0ms)
+```
+
+</details>
+
 ### Known limits
 
-- A grade cannot be edited: delete it and add it again.
-- Any teacher can start or end an activity in any class, so a substitute teacher can help.
+- On purpose: a grade cannot be edited. A wrong one is deleted and added again, so the date and teacher always belong to the
+  grade that is shown.
+- On purpose: any teacher can start or end an activity in any class, so a substitute teacher can help.
 - The service wakes waiting boards from its own memory. That is right for one running copy (as on Render's free plan); several
   copies would need a shared channel such as Redis. Even then a board is at most 25 seconds late.
-- The text on `/learning` is an example until the nursery confirms it.
+- The text on `/learning` is a placeholder until the nursery gives the real one.
 
 ### Still to add after deployment
 
