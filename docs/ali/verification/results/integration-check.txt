@@ -1,0 +1,56 @@
+
+== A. Children Service integration (through the gateway)
+PASS  A1 meals-service accepts an existing child (201)  -> status 201
+PASS  A2 naps-service accepts an existing child (201)  -> status 201
+PASS  A3 meals-service: nonexistent child is 404 "Child not found"  -> 404 Child not found
+PASS  A4 naps-service: nonexistent child is 404 "Child not found"  -> 404 Child not found
+PASS  A5 a child id that is not an id is refused with a clear 400 (not a 500)  -> 400 Invalid id: abc
+PASS  A6 meals-service: a parent asking for another family's child gets 403 (decided by children-service)  -> 403 You can only see your own children
+PASS  A7 naps-service: a parent asking for another family's child gets 403  -> 403 You can only see your own children
+PASS  A8 a parent asking for a child that does not exist gets 404  -> 404
+
+== A9-A12. children-service unavailable
+PASS  A9 meals-service answers 503 (not a crash or a hang) when children-service is down  -> 503 children-service is not reachable
+PASS  A10 naps-service answers 503 when children-service is down  -> 503
+PASS  A11 reads that need no children-service still work (teacher list = 200)  -> 200
+PASS  A12 meals-service stays healthy and keeps serving
+PASS  A13 after children-service is back, the next request works again (201)  -> 201
+
+== B. API Gateway
+PASS  B1 the same call through the gateway and directly gives the same body
+PASS  B2 GET /meals/summary routed and public through the gateway
+PASS  B3 PATCH is forwarded with its body  -> 200
+PASS  B4 PATCH /naps/:id/end is routed to naps-service  -> 200
+PASS  B5 query strings (since, status) pass through the gateway  -> 200, 1 live nap(s) of 2
+PASS  B6 a 400 with the list of validation messages reaches the client unchanged  -> 400 details=5
+PASS  B7 a 401 from the service reaches the client unchanged
+PASS  B8 the X-Request-Id travels through the gateway  -> integration-req-0001
+PASS  B9 an unknown path under /meals gets the service's 404 JSON  -> 404
+PASS  B10 no endpoint conflicts: /children, /auth and /users still answer normally  -> 200,200,200
+PASS  B11 a path that only starts with the letters "/meals" is not sent to meals-service (404)  -> 404
+
+== B12-B14. meals-service down: the gateway and the other services
+PASS  B12 gateway answers 502/503 with a JSON error when meals-service is down  -> 502 meals-service is not reachable right now. Please try again in a moment.
+PASS  B13 naps-service and children-service are not affected
+PASS  B14 gateway /health reports meals-service as down and everything else as before  -> {"service":"meals-service","required":false,"status":"down","ms":8}
+PASS  B15 after restart the gateway routes to meals-service again
+
+== C. Authentication and roles (shared JWT with auth-service)
+PASS  C0 the token from auth-service carries { sub, role, name }
+PASS  C1 a token issued by auth-service is accepted by meals-service and naps-service
+PASS  C2 an expired token is rejected (401)  -> 401 Your login has expired, please log in again
+PASS  C3 a token signed with another secret is rejected (401)  -> 401
+PASS  C4 a token whose role was edited by hand is rejected (signature no longer matches)  -> 401
+PASS  C5 a garbage token is rejected (401)
+PASS  C6 a token without the "Bearer " prefix is rejected (401)
+PASS  C7 admin may list meals (200)
+PASS  C8 a parent cannot record a meal (403)  -> 403
+PASS  C9 a parent cannot start a nap (403)
+PASS  C10 a parent cannot list every meal (403)
+PASS  C11 a parent cannot delete a meal (403)
+PASS  C12 a parent can read their own child's meals (200)  -> 200
+PASS  C13 another parent cannot read that child's naps (403)
+PASS  C14 a teacher may read any child (200)
+PASS  C15 a parent reads their own other child (200)
+
+RESULT 44 / 44 passed

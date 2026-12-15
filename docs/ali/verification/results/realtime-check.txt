@@ -1,0 +1,17 @@
+meal visible after (ms): 1687, 1959, 1449, 3989, 435
+PASS  A. every meal reaches the parent within 5 seconds (5 trials)  -> max 3989 ms
+PASS  C. polling does not duplicate records (each meal shown once)  -> 1,1,1,1,1
+PASS  C. the "Meals today" counter equals the 5 meals saved  -> counter=5
+PASS  B. nap start reaches the parent within 5 seconds  -> 2120 ms
+PASS  B. the parent sees "Asleep now" while the child sleeps
+PASS  B. nap end reaches the parent within 5 seconds  -> 1404 ms
+PASS  B. after the nap ends the parent sees "Awake" and no second "Fell asleep" row
+PASS  C. a corrected meal shows the new text on the parent page  -> 3927 ms
+PASS  C. the old text is gone (replaced, not duplicated)
+PASS  C. a deleted meal disappears from the parent page within 5 seconds  -> 3580 ms
+PASS  C. Mona's page shows only her children's day (no Yara)
+PASS  C. Sara's page shows only Yara
+PASS  C. Sara's own token cannot read Lina's meals (403)  -> status 403
+PASS  C. Sara's own token cannot read Lina's naps (403)  -> status 403
+PASS  C. in 20 quiet seconds the page makes one request per service per 4 s poll (no bursts)  -> meals=5 naps=5
+RESULT 15 / 15 passed

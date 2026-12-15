@@ -1,0 +1,11 @@
+PASS  C. while the tab is hidden the page makes no requests (13 s)  -> 0 requests
+PASS  C. when the tab is shown again it asks for news straight away  -> 4 requests within 1.2 s
+PASS  C. when meals-service answers slowly (9 s) there is never more than one request in flight  -> max in flight 1
+PASS  C. a lost connection shows "Connection lost, retrying" and keeps the data on screen
+PASS  C. the timeline is still shown while the connection is lost
+PASS  C. when the connection is back the page recovers by itself
+PASS  C. the page shows a loading state while the first answer is on its way
+PASS  C. with naps-service down the page shows the error state
+PASS  C. the error state offers "Try again"
+PASS  C. after naps-service is back, "Try again" (or the next poll) loads the page
+RESULT 10 / 10 passed
