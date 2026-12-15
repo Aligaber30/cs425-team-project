@@ -36,6 +36,8 @@ Environment variables (Render sets `PORT` by itself):
 | `MONGO_URI` | your Atlas URI for the `children-service` database |
 | `JWT_SECRET` | the team's shared secret |
 | `FRONTEND_ORIGIN` | the live website address, e.g. `https://wws-nursery.vercel.app` (comma separated if more than one) |
+| `USERS_SERVICE_URL` | Shahd's users-service address. Switches on the parent check (README section 8) |
+| `USERS_SERVICE_TIMEOUT_MS` | `60000` (a sleeping free service needs up to a minute to wake up) |
 
 Wait for **Live**, then open `https://<children-service-url>/health`: it should show `{"status":"ok"}`.
 
@@ -87,11 +89,15 @@ stay `sync: false`, so Render asks for them and nothing secret is stored in the 
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: USERS_SERVICE_TIMEOUT_MS
+        value: "60000"
       - key: MONGO_URI
         sync: false
       - key: JWT_SECRET
         sync: false
       - key: FRONTEND_ORIGIN
+        sync: false
+      - key: USERS_SERVICE_URL
         sync: false
 
   - type: web
@@ -132,5 +138,5 @@ The first request after about 15 minutes without visitors takes up to a minute (
 sleep). That is normal on the free plan.
 
 ## 5. Fill in the live URLs
-Put both addresses in the table in [README.md](README.md) and send them to Shahd for the main
+Put both addresses in section 9 of [README.md](README.md) and send them to Shahd for the main
 `README.md`.
