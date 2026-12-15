@@ -19,12 +19,14 @@ export function formatDay(value) {
 //   absent                       -> "Absent" (pink)
 //   checked in, not checked out  -> "At nursery" (green)
 //   checked in and out           -> "Picked up"
-//   present without a check-in   -> "Expected"
+//   present without a check-in   -> "Not arrived yet"
+//   no record at all (today)     -> "Not arrived yet"
 export function recordStatus(record) {
+  if (!record) return { label: 'Not arrived yet', tone: '' };
   if (record.status === 'absent') return { label: 'Absent', tone: 'pink' };
   if (record.checkInTime && !record.checkOutTime) return { label: 'At nursery', tone: 'green' };
   if (record.checkOutTime) return { label: 'Picked up', tone: '' };
-  return { label: 'Expected', tone: '' };
+  return { label: 'Not arrived yet', tone: '' };
 }
 
 // Counts for the stat tiles.
@@ -34,6 +36,11 @@ export function countDay(records) {
     pickedUp: records.filter((r) => r.checkOutTime).length,
     absent: records.filter((r) => r.status === 'absent').length,
   };
+}
+
+// True when a child has not been checked in today and is not marked absent: a teacher may mark them absent.
+export function canMarkAbsent(record) {
+  return !record || (record.status === 'present' && !record.checkInTime);
 }
 
 // Turns a technical error into a sentence the user can act on.
