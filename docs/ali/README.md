@@ -4,7 +4,7 @@ CS425 Service-Oriented Computing, MSA University. Team project: the **WWS Nurser
 
 My part is two NestJS microservices (`meals-service` and `naps-service`), the real-time feature **"my child's day"**
 (short polling) and five website pages that cover all four rendering types: `teacher/meals` and `teacher/naps` (CSR), `parent/meals` (ISR),
-`parent/day` (SSR) and `daily-routine` (SSG).
+`parent/day` (SSR) and `meal-nap-guidelines` (SSG).
 
 | # | Point |
 | --- | --- |
@@ -119,18 +119,28 @@ A parent can only ask for their own child: the service forwards the parent's tok
 | `teacher/naps` | CSR | Start nap / Wake up buttons that update the list at once |
 | `parent/meals` | ISR (60 s) | The nursery-wide numbers from `/meals/summary` are the same for everybody, so they are cached and rebuilt every minute; the parent's own meals load in the browser |
 | `parent/day` | SSR + live | Needs the logged-in parent (cookie), so it is built per request; then it polls |
-| `daily-routine` | SSG | "Meals and naps: guidelines for parents". The text is the same for every visitor and loads nothing from a service, so Next.js builds it once when the site is built |
+| `meal-nap-guidelines` | SSG | "Meal and nap guidelines" (nutrition, meals, sleep, naps, the nursery's routine and advice for parents). The text is the same for every visitor and loads nothing from a service, so Next.js builds it once when the site is built |
 
 Code: `frontend/src/features/{meals,naps,day}`. Every page that loads data has loading, empty and error states (`AsyncView`).
 
-**How the SSG page works.** `frontend/src/app/daily-routine/page.js` exports `dynamic = 'force-static'` and renders
+**How the SSG page works.** `frontend/src/app/meal-nap-guidelines/page.js` exports `dynamic = 'force-static'` and renders
 `features/day/GuidelinesPage.js`, which has no `fetch`, no `revalidate`, no cookies and no login check. `npm run build`
-prints it as `○ /daily-routine` (static) and writes `.next/server/app/daily-routine.html`; every visit is served that
-file. It is public and linked from the footer ("Daily routine"). The typical times and nap lengths on it are general
+prints it as `○ /meal-nap-guidelines` (static, with no revalidate time) and writes `.next/server/app/meal-nap-guidelines.html`; every visit is served that
+file. It is public. It is linked from the footer ("Meal & nap guidelines") and from the parent menu ("Meal & nap guide"); the footer entry replaces the old "Daily routine" link that pointed to a placeholder. The typical times and nap lengths on it are general
 guidance and should be confirmed with the nursery before the final demo.
 
+Final rendering of my pages:
+
+| Page | Rendering |
+| --- | --- |
+| `/teacher/meals` | CSR |
+| `/teacher/naps` | CSR |
+| `/parent/meals` | ISR (60 s) |
+| `/parent/day` | SSR (then short polling) |
+| `/meal-nap-guidelines` | SSG |
+
 So each of the four rendering types is in my own pages: CSR (`teacher/meals`, `teacher/naps`), SSR (`parent/day`),
-ISR (`parent/meals`, 60 s) and SSG (`daily-routine`).
+ISR (`parent/meals`, 60 s) and SSG (`meal-nap-guidelines`).
 
 ## 7. NestJS building blocks and where they are used
 
@@ -214,7 +224,7 @@ and add two children for the parent in **Children**. Then:
 3. Look at the parent's window without touching it: within 5 seconds the lunch and "Fell asleep" appear (screenshot 6).
 4. As the teacher press **Wake up**. The parent's page adds "Woke up, slept 1 min, restful" (screenshot 7).
 5. As the parent open **Meals** (ISR): the nursery-wide counts and the child's meals (screenshot 3).
-6. Open `http://localhost:3000/daily-routine` without logging in (SSG): the guidelines (screenshots 4 and 8).
+6. Open `http://localhost:3000/meal-nap-guidelines` without logging in (SSG): the guidelines (screenshots 4 and 8).
 
 **4. Screenshots** (taken on the running application: all services above, the website built with `npm run build` and started
 with `npm start`, Chrome at 1280 px wide, and 390 px for the phone ones).
@@ -224,22 +234,22 @@ with `npm start`, Chrome at 1280 px wide, and 390 px for the phone ones).
 | 1 | `teacher/meals` | CSR | The form after saving a lunch, the counters and today's table |
 | 2 | `teacher/naps` | CSR | One child asleep, with the Wake up button |
 | 3 | `parent/meals` | ISR (60 s) | Nursery-wide counts and the parent's own child's meals |
-| 4 | `daily-routine` | SSG | The meal and nap guidelines (public) |
+| 4 | `meal-nap-guidelines` | SSG | The meal and nap guidelines (public) |
 | 5 | `parent/day` | SSR | The parent's page before anything is logged |
 | 6 | `parent/day` | SSR + short polling | The same page, not reloaded, after the teacher saved a meal and a nap |
 | 7 | `parent/day` | SSR + short polling | After the teacher pressed Wake up |
-| 8 | `daily-routine` | SSG | On a phone (390 px) |
+| 8 | `meal-nap-guidelines` | SSG | On a phone (390 px) |
 | 9 | `parent/day` | SSR + short polling | On a phone (390 px) |
 | 10 | api-gateway `/health` | | The gateway reaching meals-service and naps-service |
 
 ![1 teacher/meals (CSR)](screenshots/01-teacher-meals-csr.png)
 ![2 teacher/naps (CSR)](screenshots/02-teacher-naps-csr.png)
 ![3 parent/meals (ISR)](screenshots/03-parent-meals-isr.png)
-![4 daily-routine (SSG)](screenshots/04-daily-routine-ssg.png)
+![4 meal-nap-guidelines (SSG)](screenshots/04-daily-routine-ssg.png)
 ![5 parent/day before (SSR)](screenshots/05-parent-day-ssr-before.png)
 ![6 parent/day live, after a meal and a nap](screenshots/06-parent-day-live-after.png)
 ![7 parent/day live, after Wake up](screenshots/07-parent-day-woke-up.png)
-![8 daily-routine on a phone](screenshots/08-daily-routine-phone.png)
+![8 meal-nap-guidelines on a phone](screenshots/08-daily-routine-phone.png)
 ![9 parent/day on a phone](screenshots/09-parent-day-phone.png)
 ![10 api-gateway health](screenshots/10-gateway-health.png)
 
@@ -251,7 +261,7 @@ with `npm start`, Chrome at 1280 px wide, and 390 px for the phone ones).
 | `services/meals-service` | `npm run test:e2e` | 38 end to end |
 | `services/naps-service` | `npm test` | 80 unit |
 | `services/naps-service` | `npm run test:e2e` | 29 end to end |
-| `frontend` | `npm run build` | all pages build (`/daily-routine` static, `/parent/meals` ISR 1m, `/parent/day` dynamic) |
+| `frontend` | `npm run build` | all pages build (`/meal-nap-guidelines` static, `/parent/meals` ISR 1m, `/parent/day` dynamic) |
 
 `npm run build` and `npm run lint` also pass in both services (lint has no warnings or errors).
 

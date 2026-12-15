@@ -24,6 +24,7 @@ export const ROLE_LINKS = {
     { href: '/parent/attendance', label: 'Attendance', icon: 'attendance', hint: 'Check-ins and absences.' },
     { href: '/parent/day', label: "Child's day", icon: 'day', hint: 'Meals, naps and activities.' },
     { href: '/parent/meals', label: 'Meals', icon: 'meals', hint: 'What your child ate.' },
+    { href: '/meal-nap-guidelines', label: 'Meal & nap guide', icon: 'naps', hint: 'Food and sleep guidelines.' },
     { href: '/parent/lessons', label: 'Lesson plan', icon: 'lessons', hint: 'What they are learning.' },
     { href: '/parent/grades', label: 'Grades', icon: 'grades', hint: 'Progress and results.' },
     { href: '/parent/reports', label: 'Daily reports', icon: 'reports', hint: "The teacher's daily report." },
@@ -35,7 +36,7 @@ export const ROLE_LINKS = {
 export const PUBLIC_LINKS = [
   { href: '/staff', label: 'Our staff' },
   { href: '/announcements', label: 'Announcements' },
-  { href: '/daily-routine', label: 'Daily routine' },
+  { href: '/meal-nap-guidelines', label: 'Meal & nap guidelines' },
   { href: '/learning', label: 'How we learn' },
   { href: '/attendance-rules', label: 'Attendance rules' },
   { href: '/help', label: 'Help' },
