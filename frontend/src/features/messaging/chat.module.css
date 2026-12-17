@@ -1,0 +1,170 @@
+/* Layout of the chat pages. Colours only come from the shared variables in globals.css (DESIGN.md):
+   parent messages use the parent colour (pink), teacher messages the teacher colour (sky). */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+.conversationColumn {
+  min-width: 0;
+}
+
+/* ---- conversation list ---- */
+.threads {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.thread {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.7rem 0.85rem;
+  border: 1.5px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--white);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.thread:hover {
+  border-color: var(--line);
+}
+.thread[aria-current='true'] {
+  border-color: var(--blue);
+}
+.threadTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.threadPreview {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.threadMeta {
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+/* ---- messages ---- */
+.messages {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  height: min(58vh, 560px);
+  overflow-y: auto;
+  padding: 0.75rem;
+  border-radius: var(--r-sm);
+  background: var(--white);
+}
+.row {
+  display: grid;
+}
+.day {
+  justify-self: center;
+  margin: 0.5rem 0;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.bubble {
+  justify-self: start;
+  display: grid;
+  gap: 0.2rem;
+  max-width: min(80%, 34rem);
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--r-sm);
+  background: var(--sky);
+  color: var(--ink);
+}
+.bubble[data-role='parent'] {
+  background: var(--pink-soft);
+}
+.mine {
+  justify-self: end;
+}
+.sender {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.time {
+  justify-self: end;
+  color: var(--text);
+  font-size: 0.75rem;
+}
+.older {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+.firstHint {
+  margin: auto;
+  padding: 2rem 1rem;
+  color: var(--text);
+  text-align: center;
+}
+
+/* ---- writing ---- */
+.composer {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.composerFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.counter {
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The "All conversations" button is only needed on a phone, where one column shows at a time. */
+.back {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .layout[data-open='conversation'] > :first-child {
+    display: none;
+  }
+  .layout[data-open='list'] > .conversationColumn {
+    display: none;
+  }
+  .back {
+    display: inline-flex;
+  }
+  .messages {
+    height: 55vh;
+  }
+}

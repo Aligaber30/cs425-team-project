@@ -1,7 +1,9 @@
 'use client';
 
-import ComingSoon from '@/components/ComingSoon';
+import ChatPage from '@/features/messaging/ChatPage';
 
+// CSR: runs in the browser with the parent's login, and keeps a live connection (Socket.IO)
+// open so the teachers' answers appear at once.
 export default function Page() {
-  return <ComingSoon title="Messages" owner="Member 4" service="messaging-service" mode="CSR" />;
+  return <ChatPage role="parent" />;
 }
