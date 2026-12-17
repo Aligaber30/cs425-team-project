@@ -24,6 +24,10 @@ export class Message {
 
   @Prop({ required: true, trim: true, maxlength: MESSAGE_MAX_LENGTH })
   text: string;
+
+  // Set by MongoDB (timestamps: true). Declared here only so TypeScript knows them.
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export type MessageDocument = HydratedDocument<Message>;
