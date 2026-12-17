@@ -2,9 +2,6 @@
 
 > Project name: www nursery
 
-CS425 Service-Oriented Computing, MSA University. Deadline: **Friday 25 December 2026, 11:59 PM**
-(submit the project name and this GitHub link on Moodle).
-
 ## Team
 
 | # | Name | GitHub username | NestJS microservices | Real-time feature |
