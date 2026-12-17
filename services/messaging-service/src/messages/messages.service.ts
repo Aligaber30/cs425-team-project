@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { ChildrenClient, type ChildRef } from '../clients/children.client.js';
 import type { AuthUser } from '../common/auth/jwt-auth.guard.js';
+import { ChatGateway } from './chat.gateway.js';
 import { ConversationAccess } from './conversation-access.js';
 import { DEFAULT_PAGE_SIZE, type ListMessagesQuery } from './dto/list-messages.query.js';
 import type { SendMessageDto } from './dto/send-message.dto.js';
@@ -43,6 +44,7 @@ export class MessagesService {
     @InjectModel(Message.name) private readonly messages: Model<Message>,
     private readonly access: ConversationAccess,
     private readonly children: ChildrenClient,
+    private readonly chat: ChatGateway,
   ) {}
 
   /** The conversations this user may open, the newest first. */
@@ -109,14 +111,18 @@ export class MessagesService {
         { upsert: true, new: true, setDefaultsOnInsert: true },
       )
       .exec();
-    return message;
+    const saved = toPlain(message);
+    // Only after it is safely stored: push it to the open chat pages of the parent and the class.
+    this.chat.announceMessage(child, saved);
+    return saved;
   }
 
   /** This user has read the conversation: their unread count goes back to 0. */
   async markRead(user: AuthUser, childId: string, authorization?: string): Promise<{ childId: string; unread: 0 }> {
-    await this.access.openChild(user, childId, authorization);
+    const child = await this.access.openChild(user, childId, authorization);
     const field = user.role === 'parent' ? 'unreadForParent' : 'unreadForStaff';
     await this.conversations.updateOne({ childId }, { $set: { [field]: 0 } }).exec();
+    this.chat.announceRead(child, user.role === 'parent' ? 'parent' : 'teacher');
     return { childId, unread: 0 };
   }
 
@@ -146,6 +152,12 @@ export class MessagesService {
       unread,
     };
   }
+}
+
+// A saved Mongoose document as a plain object, so it can be sent over the socket and as JSON alike.
+function toPlain(message: Message): Message {
+  const doc = message as Message & { toObject?: () => Message };
+  return typeof doc.toObject === 'function' ? doc.toObject() : message;
 }
 
 // Conversations with messages first (newest on top), then the quiet ones by name.

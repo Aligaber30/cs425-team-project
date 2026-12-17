@@ -3,9 +3,12 @@ import { ConfigModule } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { App } from 'supertest/types.js';
 import type { Role } from '../../src/common/auth/roles.decorator.js';
 import { CommonModule } from '../../src/common/common.module.js';
+import { CorsIoAdapter } from '../../src/common/cors-io.adapter.js';
 import { HealthController } from '../../src/health/health.controller.js';
 import { HealthService } from '../../src/health/health.service.js';
 import { MessagesModule } from '../../src/messages/messages.module.js';
@@ -15,6 +18,7 @@ import { createMemoryModel } from './memory-model.js';
 
 // Only for the tests. The real secret comes from JWT_SECRET in .env.
 export const TEST_JWT_SECRET = 'messaging-e2e-secret-not-used-anywhere-else';
+export const TEST_FRONTEND_ORIGIN = 'http://localhost:3000';
 const signer = new JwtService({ secret: TEST_JWT_SECRET });
 
 // Signs a token the way auth-service does: { sub, role, name }.
@@ -31,7 +35,7 @@ const NOWHERE = 'http://127.0.0.1:9';
 
 // The same modules and building blocks as the running service. The database is replaced by in-memory
 // models, and children-service and users-service by the address of a fake (see fake-team-services.ts).
-export async function createTestApp(options: { servicesUrl?: string; timeoutMs?: number } = {}) {
+export async function createTestApp(options: { servicesUrl?: string; timeoutMs?: number; listen?: boolean } = {}) {
   const connection = fakeConnection();
   const conversations = createMemoryModel({
     lastMessageAt: null,
@@ -72,6 +76,15 @@ export async function createTestApp(options: { servicesUrl?: string; timeoutMs?:
     .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>({ logger: false });
   Logger.overrideLogger(false);
-  await app.init();
-  return { app, connection, conversations, messages };
+  app.useWebSocketAdapter(new CorsIoAdapter(app, TEST_FRONTEND_ORIGIN));
+  let appUrl = '';
+  if (options.listen) {
+    // A real port, so a real Socket.IO client can connect (the live chat tests).
+    await app.listen(0, '127.0.0.1');
+    const server = app.getHttpServer() as unknown as Server;
+    appUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  } else {
+    await app.init();
+  }
+  return { app, url: appUrl, connection, conversations, messages };
 }

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ChildrenClient } from '../clients/children.client.js';
 import { UsersClient } from '../clients/users.client.js';
+import { ChatGateway } from './chat.gateway.js';
 import { ConversationAccess } from './conversation-access.js';
 import { MessagesController } from './messages.controller.js';
 import { MessagesService } from './messages.service.js';
@@ -16,7 +17,7 @@ import { Message, MessageSchema } from './schemas/message.schema.js';
     ]),
   ],
   controllers: [MessagesController],
-  providers: [MessagesService, ConversationAccess, ChildrenClient, UsersClient],
+  providers: [MessagesService, ConversationAccess, ChildrenClient, UsersClient, ChatGateway],
   exports: [MessagesService],
 })
 export class MessagesModule {}
