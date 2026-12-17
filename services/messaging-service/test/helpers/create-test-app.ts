@@ -1,13 +1,17 @@
 import { INestApplication, Logger } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
-import { getConnectionToken } from '@nestjs/mongoose';
+import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import type { App } from 'supertest/types.js';
 import type { Role } from '../../src/common/auth/roles.decorator.js';
 import { CommonModule } from '../../src/common/common.module.js';
 import { HealthController } from '../../src/health/health.controller.js';
 import { HealthService } from '../../src/health/health.service.js';
+import { MessagesModule } from '../../src/messages/messages.module.js';
+import { Conversation } from '../../src/messages/schemas/conversation.schema.js';
+import { Message } from '../../src/messages/schemas/message.schema.js';
+import { createMemoryModel } from './memory-model.js';
 
 // Only for the tests. The real secret comes from JWT_SECRET in .env.
 export const TEST_JWT_SECRET = 'messaging-e2e-secret-not-used-anywhere-else';
@@ -22,20 +26,52 @@ export function fakeConnection(up = true) {
   return { readyState: up ? 1 : 0, db: { admin: () => ({ ping: async () => ({ ok: 1 }) }) } };
 }
 
-// The same building blocks as the running service, with no real database.
-export async function createTestApp() {
+// Nothing listens on port 9 here, so a test that forgets to start the fake services fails clearly (503).
+const NOWHERE = 'http://127.0.0.1:9';
+
+// The same modules and building blocks as the running service. The database is replaced by in-memory
+// models, and children-service and users-service by the address of a fake (see fake-team-services.ts).
+export async function createTestApp(options: { servicesUrl?: string; timeoutMs?: number } = {}) {
   const connection = fakeConnection();
+  const conversations = createMemoryModel({
+    lastMessageAt: null,
+    lastMessageText: '',
+    lastSenderName: '',
+    unreadForParent: 0,
+    unreadForStaff: 0,
+  });
+  const messages = createMemoryModel();
+  const url = options.servicesUrl ?? NOWHERE;
+  const timeout = String(options.timeoutMs ?? 2000);
+
   const moduleRef = await Test.createTestingModule({
     imports: [
-      ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+      ConfigModule.forRoot({
+        isGlobal: true,
+        ignoreEnvFile: true,
+        load: [
+          () => ({
+            CHILDREN_SERVICE_URL: url,
+            USERS_SERVICE_URL: url,
+            CHILDREN_SERVICE_TIMEOUT_MS: timeout,
+            USERS_SERVICE_TIMEOUT_MS: timeout,
+          }),
+        ],
+      }),
       JwtModule.register({ global: true, secret: TEST_JWT_SECRET }),
       CommonModule,
+      MessagesModule,
     ],
     controllers: [HealthController],
     providers: [HealthService, { provide: getConnectionToken(), useValue: connection }],
-  }).compile();
+  })
+    .overrideProvider(getModelToken(Conversation.name))
+    .useValue(conversations)
+    .overrideProvider(getModelToken(Message.name))
+    .useValue(messages)
+    .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>({ logger: false });
   Logger.overrideLogger(false);
   await app.init();
-  return { app, connection };
+  return { app, connection, conversations, messages };
 }
