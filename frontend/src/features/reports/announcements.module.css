@@ -1,0 +1,104 @@
+/* Announcements, public page and admin page. Colours only come from the shared variables in globals.css. */
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-width: 760px;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--r-md);
+  background: var(--page);
+}
+.pinned {
+  background: var(--sun);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.title {
+  font-size: 1.25rem;
+  color: var(--ink);
+}
+.date {
+  margin-top: 0.2rem;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.body {
+  margin-top: 0.6rem;
+  color: var(--ink);
+  white-space: pre-line;
+}
+.built {
+  margin-top: 1.5rem;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+/* ---- admin page ---- */
+.message {
+  margin-bottom: 1rem;
+}
+.form {
+  display: grid;
+  gap: 0.85rem;
+  max-width: 640px;
+}
+.counter {
+  margin-top: -0.6rem;
+  color: var(--text);
+  font-size: 0.8rem;
+  text-align: right;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 36px;
+  color: var(--ink);
+  font-weight: 700;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.adminList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adminItem {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--r-sm);
+  background: var(--white);
+}
+.preview {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.danger {
+  border-color: var(--pink-text);
+  color: var(--pink-text);
+}
