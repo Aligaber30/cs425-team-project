@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, Headers, Param, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AuthHeader } from '../common/auth/auth-header.decorator.js';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { JwtAuthGuard, type AuthUser } from '../common/auth/jwt-auth.guard.js';
 import { Roles } from '../common/auth/roles.decorator.js';
@@ -28,7 +29,7 @@ export class ReportsController {
     @Param('day', ParseDayPipe) day: string,
     @Body() dto: SaveReportDto,
     @CurrentUser() user: AuthUser,
-    @Headers('authorization') authorization?: string,
+    @AuthHeader() authorization?: string,
   ) {
     return this.reports.save(user, childId, day, dto, authorization);
   }
@@ -39,7 +40,7 @@ export class ReportsController {
   forClass(
     @Query() query: ClassReportsQuery,
     @CurrentUser() user: AuthUser,
-    @Headers('authorization') authorization?: string,
+    @AuthHeader() authorization?: string,
   ) {
     return this.reports.forClass(user, query, authorization);
   }
@@ -50,7 +51,7 @@ export class ReportsController {
   forMyChildren(
     @Query() query: RecentReportsQuery,
     @CurrentUser() user: AuthUser,
-    @Headers('authorization') authorization?: string,
+    @AuthHeader() authorization?: string,
   ) {
     return this.reports.forMyChildren(user, query, authorization);
   }
@@ -62,7 +63,7 @@ export class ReportsController {
     @Param('childId', ParseObjectIdPipe) childId: string,
     @Query() query: RecentReportsQuery,
     @CurrentUser() user: AuthUser,
-    @Headers('authorization') authorization?: string,
+    @AuthHeader() authorization?: string,
   ) {
     return this.reports.forChild(user, childId, query, authorization);
   }
@@ -73,7 +74,7 @@ export class ReportsController {
   remove(
     @Param('id', ParseObjectIdPipe) id: string,
     @CurrentUser() user: AuthUser,
-    @Headers('authorization') authorization?: string,
+    @AuthHeader() authorization?: string,
   ) {
     return this.reports.remove(user, id, authorization);
   }

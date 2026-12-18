@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AuthHeader } from '../common/auth/auth-header.decorator.js';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { JwtAuthGuard, type AuthUser } from '../common/auth/jwt-auth.guard.js';
 import { Roles } from '../common/auth/roles.decorator.js';
@@ -22,14 +23,14 @@ export class MessagesController {
   @Get('threads')
   @Roles('parent', 'teacher', 'admin')
   @ApiOperation({ summary: "My conversations: a parent's children, a teacher's class, or every conversation for an admin" })
-  threads(@CurrentUser() user: AuthUser, @Headers('authorization') authorization?: string) {
+  threads(@CurrentUser() user: AuthUser, @AuthHeader() authorization?: string) {
     return this.messages.threads(user, authorization);
   }
 
   @Get('unread')
   @Roles('parent', 'teacher')
   @ApiOperation({ summary: 'How many messages I have not read yet' })
-  unread(@CurrentUser() user: AuthUser, @Headers('authorization') authorization?: string) {
+  unread(@CurrentUser() user: AuthUser, @AuthHeader() authorization?: string) {
     return this.messages.unreadTotal(user, authorization);
   }
 
@@ -40,7 +41,7 @@ export class MessagesController {
     @Param('childId', ParseObjectIdPipe) childId: string,
     @Query() query: ListMessagesQuery,
     @CurrentUser() user: AuthUser,
-    @Headers('authorization') authorization?: string,
+    @AuthHeader() authorization?: string,
   ) {
     return this.messages.list(user, childId, query, authorization);
   }
@@ -52,7 +53,7 @@ export class MessagesController {
     @Param('childId', ParseObjectIdPipe) childId: string,
     @Body() dto: SendMessageDto,
     @CurrentUser() user: AuthUser,
-    @Headers('authorization') authorization?: string,
+    @AuthHeader() authorization?: string,
   ) {
     return this.messages.send(user, childId, dto, authorization);
   }
@@ -63,7 +64,7 @@ export class MessagesController {
   markRead(
     @Param('childId', ParseObjectIdPipe) childId: string,
     @CurrentUser() user: AuthUser,
-    @Headers('authorization') authorization?: string,
+    @AuthHeader() authorization?: string,
   ) {
     return this.messages.markRead(user, childId, authorization);
   }

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { createTestApp } from './helpers/create-test-app.js';
 
-type Operation = { summary?: string; security?: unknown[]; tags?: string[] };
+type Operation = { summary?: string; security?: unknown[]; parameters?: { name: string; in: string }[] };
 type OpenApi = { info: { title: string }; paths: Record<string, Record<string, Operation>> };
 
 // The Swagger page at /docs is built from the controllers themselves, so these tests check that every
@@ -48,6 +48,13 @@ describe('Swagger documentation', () => {
     for (const { route, op } of operations()) {
       if (open.includes(route)) expect(op.security, route).toBeUndefined();
       else expect(op.security, route).toEqual([{ bearer: [] }]);
+    }
+  });
+
+  it('never asks for the Authorization header in the form: the Authorize button sends it', () => {
+    for (const { route, op } of operations()) {
+      const headers = (op.parameters ?? []).filter((p) => p.in === 'header').map((p) => p.name.toLowerCase());
+      expect(headers, route).not.toContain('authorization');
     }
   });
 
