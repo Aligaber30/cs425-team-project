@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { ChildrenClient, type ChildRef } from '../clients/children.client.js';
 import type { AuthUser } from '../common/auth/jwt-auth.guard.js';
+import { WebhooksService } from '../webhooks/webhooks.service.js';
 import { ChatGateway } from './chat.gateway.js';
 import { ConversationAccess } from './conversation-access.js';
 import { DEFAULT_PAGE_SIZE, type ListMessagesQuery } from './dto/list-messages.query.js';
@@ -45,6 +46,7 @@ export class MessagesService {
     private readonly access: ConversationAccess,
     private readonly children: ChildrenClient,
     private readonly chat: ChatGateway,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   /** The conversations this user may open, the newest first. */
@@ -108,12 +110,22 @@ export class MessagesService {
           },
           $inc: senderRole === 'parent' ? { unreadForStaff: 1 } : { unreadForParent: 1 },
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
       )
       .exec();
     const saved = toPlain(message);
-    // Only after it is safely stored: push it to the open chat pages of the parent and the class.
+    // Only after it is safely stored: push it to the open chat pages of the parent and the class,
+    // and tell the webhook subscribers (reports-service counts it in the child's daily report).
     this.chat.announceMessage(child, saved);
+    // The text stays private between the family and the teachers: subscribers only learn that a message was sent.
+    void this.webhooks.publish('message.created', {
+      messageId: String((saved as Message & { _id: unknown })._id),
+      childId,
+      childName: child.name,
+      classroom: child.classroom,
+      senderRole,
+      sentAt: new Date(saved.createdAt ?? Date.now()).toISOString(),
+    });
     return saved;
   }
 
@@ -122,7 +134,15 @@ export class MessagesService {
     const child = await this.access.openChild(user, childId, authorization);
     const field = user.role === 'parent' ? 'unreadForParent' : 'unreadForStaff';
     await this.conversations.updateOne({ childId }, { $set: { [field]: 0 } }).exec();
-    this.chat.announceRead(child, user.role === 'parent' ? 'parent' : 'teacher');
+    const readBy = user.role === 'parent' ? 'parent' : 'teacher';
+    this.chat.announceRead(child, readBy);
+    void this.webhooks.publish('conversation.read', {
+      childId,
+      childName: child.name,
+      classroom: child.classroom,
+      readBy,
+      readAt: new Date().toISOString(),
+    });
     return { childId, unread: 0 };
   }
 

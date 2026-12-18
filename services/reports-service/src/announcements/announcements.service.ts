@@ -37,7 +37,7 @@ export class AnnouncementsService {
     const change = Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined));
     if (Object.keys(change).length === 0) throw new BadRequestException('Nothing to change: send a title, body or pinned');
     const updated = await this.announcements
-      .findByIdAndUpdate(id, { $set: change }, { new: true, runValidators: true })
+      .findByIdAndUpdate(id, { $set: change }, { returnDocument: 'after', runValidators: true })
       .exec();
     if (!updated) throw new NotFoundException(NOT_FOUND);
     return updated;
