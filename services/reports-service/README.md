@@ -162,7 +162,7 @@ npm run start:dev       # http://localhost:4008, Swagger on /docs
 ```
 
 To connect the webhook: log in as admin, open `admin/webhooks`, add `http://localhost:4008/webhooks/messaging`
-with the event `message.created`, and copy the secret it shows into `MESSAGING_WEBHOOK_SECRET`.
+with the event `message.created`, copy the secret it shows into `MESSAGING_WEBHOOK_SECRET`, and restart reports-service.
 
 ## Tests
 
