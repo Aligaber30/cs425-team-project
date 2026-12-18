@@ -69,6 +69,26 @@
   font-size: 0.85rem;
   font-weight: 700;
 }
+/* Meals and naps of the day, from Ali's meals-service and naps-service. */
+.care {
+  display: grid;
+  gap: 0.1rem;
+  margin-top: 0.25rem;
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+.care dt,
+.care dd {
+  display: inline;
+  margin: 0;
+}
+.care dt {
+  font-weight: 700;
+}
+.careOff {
+  color: var(--text);
+  font-style: italic;
+}
 .rowActions {
   display: flex;
   flex-shrink: 0;

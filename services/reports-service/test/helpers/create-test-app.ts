@@ -38,7 +38,10 @@ const NOWHERE = 'http://127.0.0.1:9';
 // The same modules and building blocks as the running service. The database is replaced by in-memory
 // models, and children-service and users-service by the address of a fake (see fake-team-services.ts).
 // webhookSecret: null starts the service without MESSAGING_WEBHOOK_SECRET, to test that case.
-export async function createTestApp(options: { servicesUrl?: string; swagger?: boolean; webhookSecret?: string | null } = {}) {
+// careUrl: where Ali's meals-service and naps-service are (default: the same fake as the others).
+export async function createTestApp(
+  options: { servicesUrl?: string; careUrl?: string; swagger?: boolean; webhookSecret?: string | null } = {},
+) {
   const connection = fakeConnection();
   const reports = createMemoryModel({ needs: '' });
   const announcements = createMemoryModel({ pinned: false });
@@ -60,6 +63,10 @@ export async function createTestApp(options: { servicesUrl?: string; swagger?: b
             USERS_SERVICE_URL: url,
             CHILDREN_SERVICE_TIMEOUT_MS: '2000',
             USERS_SERVICE_TIMEOUT_MS: '2000',
+            MEALS_SERVICE_URL: options.careUrl ?? url,
+            NAPS_SERVICE_URL: options.careUrl ?? url,
+            MEALS_SERVICE_TIMEOUT_MS: '2000',
+            NAPS_SERVICE_TIMEOUT_MS: '2000',
             ...(webhookSecret ? { MESSAGING_WEBHOOK_SECRET: webhookSecret } : {}),
           }),
         ],

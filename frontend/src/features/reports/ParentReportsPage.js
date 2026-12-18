@@ -3,6 +3,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import Panel from '@/components/ui/Panel';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { cairoTime, dayTitle, messageSummary } from './format';
+import CareLines from './CareLines';
 import MoodPill from './MoodPill';
 import styles from './reports.module.css';
 
@@ -54,6 +55,7 @@ export default function ParentReportsPage({ children, days, today, error }) {
                         {report.needs}
                       </p>
                     ) : null}
+                    <CareLines mealsAndNaps={report.mealsAndNaps} />
                     {report.messages ? (
                       <p className={styles.chat}>{messageSummary(report.messages, { family: 'you' })}</p>
                     ) : null}

@@ -8,6 +8,7 @@ import AsyncView from '@/components/ui/AsyncView';
 import FormField from '@/components/ui/FormField';
 import { apiFetch } from '@/lib/api';
 import { dayTitle, friendlyError, localDay, messageSummary, MOODS, NEEDS_MAX_LENGTH, NOTE_MAX_LENGTH, shiftDay } from './format';
+import CareLines from './CareLines';
 import MoodPill from './MoodPill';
 import styles from './reports.module.css';
 
@@ -132,6 +133,7 @@ function ChildRow({ row, day, open, onOpen, onCancel, onDone }) {
         <div className={styles.rowText}>
           <h3 className={styles.childName}>{row.childName}</h3>
           {report ? <p className={styles.preview}>{report.note}</p> : <p className={styles.muted}>No report yet</p>}
+          <CareLines mealsAndNaps={row.mealsAndNaps} />
           {row.messages ? <p className={styles.chat}>{messageSummary(row.messages)}</p> : null}
         </div>
         <div className={styles.rowActions}>

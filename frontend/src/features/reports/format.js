@@ -69,6 +69,47 @@ export function messageSummary(messages, { family = 'the family', staff = 'the t
   return `${total} chat ${total === 1 ? 'message' : 'messages'}: ${parts.join(' · ')}`;
 }
 
+const MEAL_NAMES = { breakfast: 'Breakfast', lunch: 'Lunch', snack: 'Snack' };
+
+// "1 h 20 min", "45 min" or "2 h".
+export function duration(minutes) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+// The meals and naps of a day, from Ali's meals-service and naps-service (reports-service adds them
+// to each report). Gives at most two lines: what the child ate and how they slept. A part that its
+// service could not give right now (null) says so, muted, and the rest of the report still shows.
+// Nothing at all when neither service has anything for that day.
+export function careLines(mealsAndNaps) {
+  if (!mealsAndNaps) return [];
+  const { meals, naps, sleptMinutes } = mealsAndNaps;
+  const lines = [];
+
+  if (meals === null) lines.push({ key: 'meals', label: 'Meals', text: 'not available right now', muted: true });
+  else if (meals.length > 0) {
+    const text = meals.map((m) => `${MEAL_NAMES[m.mealType] || m.mealType}: ${m.food} (ate ${m.amount})`).join(' · ');
+    lines.push({ key: 'meals', label: 'Meals', text });
+  }
+
+  if (naps === null) lines.push({ key: 'naps', label: 'Naps', text: 'not available right now', muted: true });
+  else if (naps.length > 0) {
+    const finished = naps.filter((n) => n.minutes !== null);
+    const parts = [];
+    if (finished.length > 0) {
+      const count = finished.length > 1 ? ` in ${finished.length} naps` : '';
+      const quality = finished.length === 1 && finished[0].quality ? ` (${finished[0].quality})` : '';
+      parts.push(`Slept ${duration(sleptMinutes)}${count}${quality}`);
+    }
+    const asleep = naps.find((n) => n.minutes === null);
+    if (asleep) parts.push(`Asleep since ${cairoTime(asleep.startedAt)}`);
+    lines.push({ key: 'naps', label: 'Naps', text: parts.join(' · ') });
+  }
+  return lines;
+}
+
 // Turns a technical error into a sentence the user can act on.
 export function friendlyError(err, service = 'reports-service') {
   const message = err?.message || '';

@@ -4,6 +4,7 @@ import type { Model } from 'mongoose';
 import { ChildrenClient, type ChildRef } from '../clients/children.client.js';
 import { activityKey, MessageActivityService, type MessageCounts } from '../activity/message-activity.service.js';
 import type { AuthUser } from '../common/auth/jwt-auth.guard.js';
+import { DaySummaryService, type MealsAndNaps } from '../day-summary/day-summary.service.js';
 import { cairoDay, daysBefore } from './day.js';
 import { DEFAULT_DAYS, type ClassReportsQuery, type RecentReportsQuery } from './dto/list-reports.query.js';
 import type { SaveReportDto } from './dto/save-report.dto.js';
@@ -13,15 +14,22 @@ import { Report } from './schemas/report.schema.js';
 /** A report's fields as a plain object (not a Mongoose document). */
 type ReportFields = { [K in keyof Report]: Report[K] };
 
-/** A report with the chat activity of its day (from messaging-service's webhooks), or null when none. */
-export type ReportWithMessages = ReportFields & { messages: MessageCounts | null };
+/** A report with the rest of its day: the chat activity (from messaging-service's webhooks, null when
+ *  none) and what the child ate and how they slept (from Ali's meals-service and naps-service). */
+export type ReportWithMessages = ReportFields & { messages: MessageCounts | null; mealsAndNaps: MealsAndNaps };
 
 export interface ClassDay {
   classroom: string;
   day: string;
   /** Every child of the class, with their report for the day or null when none is written yet,
-   *  and how many chat messages the family and the teachers sent that day. */
-  children: { childId: string; childName: string; report: Report | null; messages: MessageCounts | null }[];
+   *  how many chat messages the family and the teachers sent that day, and the child's meals and naps. */
+  children: {
+    childId: string;
+    childName: string;
+    report: Report | null;
+    messages: MessageCounts | null;
+    mealsAndNaps: MealsAndNaps;
+  }[];
 }
 
 export interface ChildReports {
@@ -39,6 +47,7 @@ export class ReportsService {
     private readonly access: ReportAccess,
     private readonly children: ChildrenClient,
     private readonly activity: MessageActivityService,
+    private readonly daySummary: DaySummaryService,
   ) {}
 
   /** Writes the child's report for the day, or updates it when one exists (one report per child per day). */
@@ -72,9 +81,10 @@ export class ReportsService {
     const day = query.day ?? cairoDay(new Date());
     const kids = await this.children.listByClassroom(classroom, authorization);
     const ids = kids.map((k) => String(k._id));
-    const [found, messages] = await Promise.all([
+    const [found, messages, care] = await Promise.all([
       this.reports.find({ childId: { $in: ids }, day }).exec(),
       this.activity.onDay(ids, day),
+      this.daySummary.forDay(day, authorization),
     ]);
     const byChild = new Map(found.map((r) => [r.childId, r as Report]));
     return {
@@ -86,6 +96,7 @@ export class ReportsService {
           childName: k.name,
           report: byChild.get(String(k._id)) ?? null,
           messages: messages.get(activityKey(String(k._id), day)) ?? null,
+          mealsAndNaps: care(String(k._id), day),
         }))
         .sort((a, b) => a.childName.localeCompare(b.childName)),
     };
@@ -94,14 +105,14 @@ export class ReportsService {
   /** The last days of one child's reports. */
   async forChild(user: AuthUser, childId: string, query: RecentReportsQuery, authorization?: string): Promise<ChildReports> {
     const child = await this.access.openChild(user, childId, authorization);
-    const [reports] = await this.recent([child], query.days);
+    const [reports] = await this.recent([child], query.days, authorization);
     return { childId, childName: child.name, classroom: child.classroom, reports };
   }
 
   /** A parent's children, each with their last days of reports (one call for the parent's page). */
   async forMyChildren(user: AuthUser, query: RecentReportsQuery, authorization?: string): Promise<ChildReports[]> {
     const kids = await this.children.listByParent(user.sub, authorization);
-    const lists = await this.recent(kids, query.days);
+    const lists = await this.recent(kids, query.days, authorization);
     return kids.map((k, i) => ({ childId: String(k._id), childName: k.name, classroom: k.classroom, reports: lists[i] }));
   }
 
@@ -115,17 +126,19 @@ export class ReportsService {
   }
 
   // Reports of these children from the last `days` days (today included), newest first, one list per child,
-  // each with the chat activity of its day.
-  private async recent(kids: ChildRef[], days = DEFAULT_DAYS): Promise<ReportWithMessages[][]> {
+  // each with the chat activity, the meals and the naps of its day.
+  private async recent(kids: ChildRef[], days = DEFAULT_DAYS, authorization?: string): Promise<ReportWithMessages[][]> {
     const ids = kids.map((k) => String(k._id));
     const from = daysBefore(cairoDay(new Date()), days - 1);
-    const [rows, messages] = await Promise.all([
+    const [rows, messages, care] = await Promise.all([
       this.reports.find({ childId: { $in: ids }, day: { $gte: from } }).sort({ day: -1 }).exec(),
       this.activity.since(ids, from),
+      this.daySummary.forChildren(ids, authorization),
     ]);
     const withMessages = rows.map((r) => ({
       ...plain(r),
       messages: messages.get(activityKey(r.childId, r.day)) ?? null,
+      mealsAndNaps: care(r.childId, r.day),
     }));
     return ids.map((id) => withMessages.filter((r) => r.childId === id));
   }
