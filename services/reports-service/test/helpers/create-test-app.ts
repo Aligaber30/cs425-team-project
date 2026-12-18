@@ -12,6 +12,7 @@ import { HealthController } from '../../src/health/health.controller.js';
 import { HealthService } from '../../src/health/health.service.js';
 import { ReportsModule } from '../../src/reports/reports.module.js';
 import { Report } from '../../src/reports/schemas/report.schema.js';
+import { setupSwagger } from '../../src/swagger.js';
 import { createMemoryModel } from './memory-model.js';
 
 // Only for the tests. The real secret comes from JWT_SECRET in .env.
@@ -32,7 +33,7 @@ const NOWHERE = 'http://127.0.0.1:9';
 
 // The same modules and building blocks as the running service. The database is replaced by in-memory
 // models, and children-service and users-service by the address of a fake (see fake-team-services.ts).
-export async function createTestApp(options: { servicesUrl?: string } = {}) {
+export async function createTestApp(options: { servicesUrl?: string; swagger?: boolean } = {}) {
   const connection = fakeConnection();
   const reports = createMemoryModel({ needs: '' });
   const announcements = createMemoryModel({ pinned: false });
@@ -67,6 +68,8 @@ export async function createTestApp(options: { servicesUrl?: string } = {}) {
     .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>({ logger: false });
   Logger.overrideLogger(false);
+  // Before init, so /docs is mapped ahead of the "not found" answer, as in main.ts.
+  if (options.swagger) setupSwagger(app);
   await app.init();
   return { app, connection, reports, announcements };
 }
