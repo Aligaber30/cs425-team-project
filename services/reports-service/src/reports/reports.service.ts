@@ -1,0 +1,106 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import type { Model } from 'mongoose';
+import { ChildrenClient, type ChildRef } from '../clients/children.client.js';
+import type { AuthUser } from '../common/auth/jwt-auth.guard.js';
+import { daysBefore, toDay } from './day.js';
+import { DEFAULT_DAYS, type ClassReportsQuery, type RecentReportsQuery } from './dto/list-reports.query.js';
+import type { SaveReportDto } from './dto/save-report.dto.js';
+import { ReportAccess } from './report-access.js';
+import { Report } from './schemas/report.schema.js';
+
+export interface ClassDay {
+  classroom: string;
+  day: string;
+  /** Every child of the class, with their report for the day or null when none is written yet. */
+  children: { childId: string; childName: string; report: Report | null }[];
+}
+
+export interface ChildReports {
+  childId: string;
+  childName: string;
+  classroom: string;
+  /** Newest day first. */
+  reports: Report[];
+}
+
+@Injectable()
+export class ReportsService {
+  constructor(
+    @InjectModel(Report.name) private readonly reports: Model<Report>,
+    private readonly access: ReportAccess,
+    private readonly children: ChildrenClient,
+  ) {}
+
+  /** Writes the child's report for the day, or updates it when one exists (one report per child per day). */
+  async save(user: AuthUser, childId: string, day: string, dto: SaveReportDto, authorization?: string): Promise<Report> {
+    const child = await this.access.openChild(user, childId, authorization);
+    const saved = await this.reports
+      .findOneAndUpdate(
+        { childId, day },
+        {
+          $set: {
+            childName: child.name,
+            classroom: child.classroom,
+            mood: dto.mood,
+            note: dto.note,
+            needs: dto.needs ?? '',
+            teacherId: user.sub,
+            teacherName: user.name,
+          },
+        },
+        { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+      )
+      .exec();
+    return saved as Report;
+  }
+
+  /** One day of a class: every child, with or without a report, so the teacher sees who is still missing. */
+  async forClass(user: AuthUser, query: ClassReportsQuery, authorization?: string): Promise<ClassDay> {
+    const classroom =
+      user.role === 'teacher' ? await this.access.teacherClassroom(user, authorization) : (query.classroom ?? '').trim();
+    if (!classroom) throw new BadRequestException('Please choose a class (?classroom=)');
+    const day = query.day ?? toDay(new Date());
+    const kids = await this.children.listByClassroom(classroom, authorization);
+    const found = await this.reports.find({ childId: { $in: kids.map((k) => String(k._id)) }, day }).exec();
+    const byChild = new Map(found.map((r) => [r.childId, r as Report]));
+    return {
+      classroom,
+      day,
+      children: kids
+        .map((k) => ({ childId: String(k._id), childName: k.name, report: byChild.get(String(k._id)) ?? null }))
+        .sort((a, b) => a.childName.localeCompare(b.childName)),
+    };
+  }
+
+  /** The last days of one child's reports. */
+  async forChild(user: AuthUser, childId: string, query: RecentReportsQuery, authorization?: string): Promise<ChildReports> {
+    const child = await this.access.openChild(user, childId, authorization);
+    const [reports] = await this.recent([child], query.days);
+    return { childId, childName: child.name, classroom: child.classroom, reports };
+  }
+
+  /** A parent's children, each with their last days of reports (one call for the parent's page). */
+  async forMyChildren(user: AuthUser, query: RecentReportsQuery, authorization?: string): Promise<ChildReports[]> {
+    const kids = await this.children.listByParent(user.sub, authorization);
+    const lists = await this.recent(kids, query.days);
+    return kids.map((k, i) => ({ childId: String(k._id), childName: k.name, classroom: k.classroom, reports: lists[i] }));
+  }
+
+  /** Deletes a report. A teacher may only delete reports of children in their class. */
+  async remove(user: AuthUser, id: string, authorization?: string): Promise<Report> {
+    const report = await this.reports.findById(id).exec();
+    if (!report) throw new NotFoundException('Report not found');
+    if (user.role === 'teacher') await this.access.openChild(user, report.childId, authorization);
+    await this.reports.deleteOne({ _id: id }).exec();
+    return report as Report;
+  }
+
+  // Reports of these children from the last `days` days (today included), newest first, one list per child.
+  private async recent(kids: ChildRef[], days = DEFAULT_DAYS): Promise<Report[][]> {
+    const ids = kids.map((k) => String(k._id));
+    const from = daysBefore(toDay(new Date()), days - 1);
+    const rows = await this.reports.find({ childId: { $in: ids }, day: { $gte: from } }).sort({ day: -1 }).exec();
+    return ids.map((id) => rows.filter((r) => r.childId === id) as Report[]);
+  }
+}
