@@ -2,7 +2,7 @@ import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import Panel from '@/components/ui/Panel';
 import { EmptyState, ErrorState } from '@/components/ui/States';
-import { cairoTime, dayTitle } from './format';
+import { cairoTime, dayTitle, messageSummary } from './format';
 import MoodPill from './MoodPill';
 import styles from './reports.module.css';
 
@@ -53,6 +53,9 @@ export default function ParentReportsPage({ children, days, today, error }) {
                         <strong>For home: </strong>
                         {report.needs}
                       </p>
+                    ) : null}
+                    {report.messages ? (
+                      <p className={styles.chat}>{messageSummary(report.messages, { family: 'you' })}</p>
                     ) : null}
                     <p className={styles.byline}>
                       Written by {report.teacherName}

@@ -62,6 +62,13 @@
 .muted {
   font-style: italic;
 }
+/* The chat activity of the day, counted from messaging-service's webhooks. */
+.chat {
+  margin-top: 0.15rem;
+  color: var(--blue);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
 .rowActions {
   display: flex;
   flex-shrink: 0;

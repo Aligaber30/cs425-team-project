@@ -58,6 +58,17 @@ export function cairoDate(value) {
   return new Date(value).toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+// "2 from the family · 1 from the teachers", from the counts reports-service builds out of
+// messaging-service's webhooks. Empty when nobody wrote that day.
+export function messageSummary(messages, { family = 'the family', staff = 'the teachers' } = {}) {
+  if (!messages || messages.fromFamily + messages.fromStaff === 0) return '';
+  const parts = [];
+  if (messages.fromFamily) parts.push(`${messages.fromFamily} from ${family}`);
+  if (messages.fromStaff) parts.push(`${messages.fromStaff} from ${staff}`);
+  const total = messages.fromFamily + messages.fromStaff;
+  return `${total} chat ${total === 1 ? 'message' : 'messages'}: ${parts.join(' · ')}`;
+}
+
 // Turns a technical error into a sentence the user can act on.
 export function friendlyError(err, service = 'reports-service') {
   const message = err?.message || '';
