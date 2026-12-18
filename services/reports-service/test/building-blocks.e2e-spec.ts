@@ -39,12 +39,14 @@ describe('Swagger documentation', () => {
         'PATCH /announcements/{id}',
         'POST /announcements',
         'PUT /reports/child/{childId}/{day}',
+        'POST /webhooks/messaging',
       ].sort(),
     );
   });
 
   it('shows the token lock on every route except the public ones', () => {
-    const open = ['GET /announcements', 'GET /announcements/{id}', 'GET /health'];
+    // The webhook has no login token: its HMAC signature is checked instead.
+    const open = ['GET /announcements', 'GET /announcements/{id}', 'GET /health', 'POST /webhooks/messaging'];
     for (const { route, op } of operations()) {
       if (open.includes(route)) expect(op.security, route).toBeUndefined();
       else expect(op.security, route).toEqual([{ bearer: [] }]);

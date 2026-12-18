@@ -4,7 +4,8 @@ import { buildCorsOptions } from './common/cors.js';
 import { setupSwagger } from './swagger.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: the webhook signature is checked on the exact bytes messaging-service sent.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   // Browsers normally reach this service through the API Gateway; these origins matter when it is called directly.
   app.enableCors(buildCorsOptions(process.env.FRONTEND_ORIGIN));
   app.enableShutdownHooks();

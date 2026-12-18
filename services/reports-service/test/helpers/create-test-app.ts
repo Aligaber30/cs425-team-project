@@ -5,6 +5,7 @@ import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import type { App } from 'supertest/types.js';
 import type { Role } from '../../src/common/auth/roles.decorator.js';
+import { MessageActivity } from '../../src/activity/message-activity.schema.js';
 import { AnnouncementsModule } from '../../src/announcements/announcements.module.js';
 import { Announcement } from '../../src/announcements/schemas/announcement.schema.js';
 import { CommonModule } from '../../src/common/common.module.js';
@@ -28,15 +29,24 @@ export function fakeConnection(up = true) {
   return { readyState: up ? 1 : 0, db: { admin: () => ({ ping: async () => ({ ok: 1 }) }) } };
 }
 
+// The shared secret of messaging-service's webhook in the tests.
+export const TEST_WEBHOOK_SECRET = 'reports-webhook-test-secret-0123';
+
 // Nothing listens on port 9 here, so a test that forgets to start the fake services fails clearly (503).
 const NOWHERE = 'http://127.0.0.1:9';
 
 // The same modules and building blocks as the running service. The database is replaced by in-memory
 // models, and children-service and users-service by the address of a fake (see fake-team-services.ts).
-export async function createTestApp(options: { servicesUrl?: string; swagger?: boolean } = {}) {
+// webhookSecret: null starts the service without MESSAGING_WEBHOOK_SECRET, to test that case.
+export async function createTestApp(options: { servicesUrl?: string; swagger?: boolean; webhookSecret?: string | null } = {}) {
   const connection = fakeConnection();
   const reports = createMemoryModel({ needs: '' });
   const announcements = createMemoryModel({ pinned: false });
+  const activity = createMemoryModel(
+    { fromFamily: 0, fromStaff: 0, lastMessageAt: null, eventIds: [] },
+    { unique: [['childId', 'day']] },
+  );
+  const webhookSecret = options.webhookSecret === undefined ? TEST_WEBHOOK_SECRET : options.webhookSecret;
   const url = options.servicesUrl ?? NOWHERE;
 
   const moduleRef = await Test.createTestingModule({
@@ -50,6 +60,7 @@ export async function createTestApp(options: { servicesUrl?: string; swagger?: b
             USERS_SERVICE_URL: url,
             CHILDREN_SERVICE_TIMEOUT_MS: '2000',
             USERS_SERVICE_TIMEOUT_MS: '2000',
+            ...(webhookSecret ? { MESSAGING_WEBHOOK_SECRET: webhookSecret } : {}),
           }),
         ],
       }),
@@ -65,11 +76,13 @@ export async function createTestApp(options: { servicesUrl?: string; swagger?: b
     .useValue(reports)
     .overrideProvider(getModelToken(Announcement.name))
     .useValue(announcements)
+    .overrideProvider(getModelToken(MessageActivity.name))
+    .useValue(activity)
     .compile();
-  const app = moduleRef.createNestApplication<INestApplication<App>>({ logger: false });
+  const app = moduleRef.createNestApplication<INestApplication<App>>({ logger: false, rawBody: true });
   Logger.overrideLogger(false);
   // Before init, so /docs is mapped ahead of the "not found" answer, as in main.ts.
   if (options.swagger) setupSwagger(app);
   await app.init();
-  return { app, connection, reports, announcements };
+  return { app, connection, reports, announcements, activity };
 }

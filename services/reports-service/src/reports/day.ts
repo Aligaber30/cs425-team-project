@@ -7,6 +7,11 @@ export function toDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** The nursery's day for a moment in time: the date in Cairo ("2026-12-18"). */
+export function cairoDay(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(date);
+}
+
 /** The day `n` days before `day` ("2026-12-18", 2 -> "2026-12-16"). */
 export function daysBefore(day: string, n: number): string {
   const at = new Date(`${day}T00:00:00.000Z`);

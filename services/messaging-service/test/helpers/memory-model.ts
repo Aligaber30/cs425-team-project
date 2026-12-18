@@ -77,6 +77,7 @@ export function createMemoryModel(defaults: Doc = {}, options: { unique?: string
         if (op === '$set') doc[k] = v;
         else if (op === '$inc') doc[k] = (doc[k] ?? 0) + v;
         else if (op === '$push') doc[k] = [...(doc[k] ?? []), v];
+        else if (op === '$max') doc[k] = doc[k] === undefined || doc[k] === null || doc[k] < v ? v : doc[k];
         else if (op === '$addToSet') doc[k] = has(doc[k], v) ? doc[k] : [...(doc[k] ?? []), v];
         else throw new Error(`memory model: update ${op} is not supported`);
       }
@@ -105,6 +106,7 @@ export function createMemoryModel(defaults: Doc = {}, options: { unique?: string
       return structuredClone(insert(fields));
     },
     find: (filter?: Filter) => query(() => docs.filter((d) => matches(d, filter))),
+    findOne: (filter: Filter) => query(() => first(filter) ?? null),
     findById: (_id: string) => query(() => docs.find((d) => d._id === _id) ?? null),
     findByIdAndUpdate: (_id: string, change: Doc) =>
       query(() => {

@@ -2,18 +2,26 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { ChildrenClient, type ChildRef } from '../clients/children.client.js';
+import { activityKey, MessageActivityService, type MessageCounts } from '../activity/message-activity.service.js';
 import type { AuthUser } from '../common/auth/jwt-auth.guard.js';
-import { daysBefore, toDay } from './day.js';
+import { cairoDay, daysBefore } from './day.js';
 import { DEFAULT_DAYS, type ClassReportsQuery, type RecentReportsQuery } from './dto/list-reports.query.js';
 import type { SaveReportDto } from './dto/save-report.dto.js';
 import { ReportAccess } from './report-access.js';
 import { Report } from './schemas/report.schema.js';
 
+/** A report's fields as a plain object (not a Mongoose document). */
+type ReportFields = { [K in keyof Report]: Report[K] };
+
+/** A report with the chat activity of its day (from messaging-service's webhooks), or null when none. */
+export type ReportWithMessages = ReportFields & { messages: MessageCounts | null };
+
 export interface ClassDay {
   classroom: string;
   day: string;
-  /** Every child of the class, with their report for the day or null when none is written yet. */
-  children: { childId: string; childName: string; report: Report | null }[];
+  /** Every child of the class, with their report for the day or null when none is written yet,
+   *  and how many chat messages the family and the teachers sent that day. */
+  children: { childId: string; childName: string; report: Report | null; messages: MessageCounts | null }[];
 }
 
 export interface ChildReports {
@@ -21,7 +29,7 @@ export interface ChildReports {
   childName: string;
   classroom: string;
   /** Newest day first. */
-  reports: Report[];
+  reports: ReportWithMessages[];
 }
 
 @Injectable()
@@ -30,6 +38,7 @@ export class ReportsService {
     @InjectModel(Report.name) private readonly reports: Model<Report>,
     private readonly access: ReportAccess,
     private readonly children: ChildrenClient,
+    private readonly activity: MessageActivityService,
   ) {}
 
   /** Writes the child's report for the day, or updates it when one exists (one report per child per day). */
@@ -60,15 +69,24 @@ export class ReportsService {
     const classroom =
       user.role === 'teacher' ? await this.access.teacherClassroom(user, authorization) : (query.classroom ?? '').trim();
     if (!classroom) throw new BadRequestException('Please choose a class (?classroom=)');
-    const day = query.day ?? toDay(new Date());
+    const day = query.day ?? cairoDay(new Date());
     const kids = await this.children.listByClassroom(classroom, authorization);
-    const found = await this.reports.find({ childId: { $in: kids.map((k) => String(k._id)) }, day }).exec();
+    const ids = kids.map((k) => String(k._id));
+    const [found, messages] = await Promise.all([
+      this.reports.find({ childId: { $in: ids }, day }).exec(),
+      this.activity.onDay(ids, day),
+    ]);
     const byChild = new Map(found.map((r) => [r.childId, r as Report]));
     return {
       classroom,
       day,
       children: kids
-        .map((k) => ({ childId: String(k._id), childName: k.name, report: byChild.get(String(k._id)) ?? null }))
+        .map((k) => ({
+          childId: String(k._id),
+          childName: k.name,
+          report: byChild.get(String(k._id)) ?? null,
+          messages: messages.get(activityKey(String(k._id), day)) ?? null,
+        }))
         .sort((a, b) => a.childName.localeCompare(b.childName)),
     };
   }
@@ -96,11 +114,25 @@ export class ReportsService {
     return report as Report;
   }
 
-  // Reports of these children from the last `days` days (today included), newest first, one list per child.
-  private async recent(kids: ChildRef[], days = DEFAULT_DAYS): Promise<Report[][]> {
+  // Reports of these children from the last `days` days (today included), newest first, one list per child,
+  // each with the chat activity of its day.
+  private async recent(kids: ChildRef[], days = DEFAULT_DAYS): Promise<ReportWithMessages[][]> {
     const ids = kids.map((k) => String(k._id));
-    const from = daysBefore(toDay(new Date()), days - 1);
-    const rows = await this.reports.find({ childId: { $in: ids }, day: { $gte: from } }).sort({ day: -1 }).exec();
-    return ids.map((id) => rows.filter((r) => r.childId === id) as Report[]);
+    const from = daysBefore(cairoDay(new Date()), days - 1);
+    const [rows, messages] = await Promise.all([
+      this.reports.find({ childId: { $in: ids }, day: { $gte: from } }).sort({ day: -1 }).exec(),
+      this.activity.since(ids, from),
+    ]);
+    const withMessages = rows.map((r) => ({
+      ...plain(r),
+      messages: messages.get(activityKey(r.childId, r.day)) ?? null,
+    }));
+    return ids.map((id) => withMessages.filter((r) => r.childId === id));
   }
+}
+
+// A Mongoose document as a plain object, so fields can be added to it before it is sent as JSON.
+function plain(report: Report): ReportFields {
+  const doc = report as Report & { toObject?: () => ReportFields };
+  return typeof doc.toObject === 'function' ? doc.toObject() : { ...(report as ReportFields) };
 }

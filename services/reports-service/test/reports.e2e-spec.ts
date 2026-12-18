@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { daysBefore, toDay } from '../src/reports/day.js';
+import { cairoDay, daysBefore } from '../src/reports/day.js';
 import { bearer, createTestApp, TEST_JWT_SECRET } from './helpers/create-test-app.js';
 import { startFakeTeamServices, type FakeChild } from './helpers/fake-team-services.js';
 
@@ -10,7 +10,7 @@ const YOUSSEF: FakeChild = { _id: 'aaaaaaaaaaaaaaaaaaaaaaa3', name: 'Youssef', c
 const UNKNOWN_CHILD = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 const CLASSROOMS = { 'teacher-1': 'Butterflies', 'teacher-2': 'Bees' };
 
-const today = toDay(new Date());
+const today = cairoDay(new Date());
 const yesterday = daysBefore(today, 1);
 const report = { mood: 'happy', note: 'Painted a big sun and ate all his lunch.', needs: 'More wipes please' };
 
