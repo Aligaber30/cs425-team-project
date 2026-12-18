@@ -1,0 +1,179 @@
+/* Daily reports and announcements. Colours only come from the shared variables in globals.css (DESIGN.md). */
+
+/* ---- teacher: which day ---- */
+.dayBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+}
+.dayBar :global(.day-chip) {
+  min-height: 40px;
+}
+.dayInput {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.dayInput input {
+  min-height: 40px;
+}
+
+/* ---- teacher: one row per child ---- */
+.list {
+  display: grid;
+  /* minmax(0, 1fr): a long one-line note preview is cut with "…" instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  padding: 0.85rem 1rem;
+  border-radius: var(--r-sm);
+  background: var(--white);
+}
+.rowHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.rowText {
+  min-width: 0;
+}
+.childName {
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+.preview,
+.muted {
+  overflow: hidden;
+  margin-top: 0.15rem;
+  color: var(--text);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.muted {
+  font-style: italic;
+}
+.rowActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* ---- teacher: the report form ---- */
+.form {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+.label {
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.moods :global(.day-chip) {
+  min-height: 40px;
+}
+.counter {
+  margin-top: -0.6rem;
+  color: var(--text);
+  font-size: 0.8rem;
+  text-align: right;
+}
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.danger {
+  margin-left: auto;
+  border-color: var(--pink-text);
+  color: var(--pink-text);
+}
+
+/* ---- parent: reports of each child ---- */
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem 1.15rem;
+  border-radius: var(--r-sm);
+  background: var(--white);
+}
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.cardDay {
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+.note {
+  color: var(--text);
+  white-space: pre-line;
+}
+.needs {
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--r-sm);
+  background: var(--sun);
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+.byline {
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.foot {
+  margin-top: 1rem;
+  color: var(--text);
+}
+.foot a {
+  color: var(--blue);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .rowHead {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .rowActions {
+    justify-content: space-between;
+  }
+  .danger {
+    margin-left: 0;
+  }
+}
