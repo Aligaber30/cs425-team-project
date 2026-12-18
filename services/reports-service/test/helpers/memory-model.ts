@@ -76,6 +76,17 @@ export function createMemoryModel(defaults: Doc = {}) {
     },
     find: (filter?: Filter) => query(() => docs.filter((d) => matches(d, filter))),
     findById: (_id: string) => query(() => docs.find((d) => d._id === _id) ?? null),
+    findByIdAndUpdate: (_id: string, change: Doc) =>
+      query(() => {
+        const doc = docs.find((d) => d._id === _id);
+        if (doc) apply(doc, change);
+        return doc ?? null;
+      }),
+    findByIdAndDelete: (_id: string) =>
+      query(() => {
+        const at = docs.findIndex((d) => d._id === _id);
+        return at >= 0 ? docs.splice(at, 1)[0] : null;
+      }),
     deleteOne: (filter: Filter) =>
       query(() => {
         const at = docs.findIndex((d) => matches(d, filter));

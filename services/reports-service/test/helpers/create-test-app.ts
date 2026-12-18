@@ -5,6 +5,8 @@ import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import type { App } from 'supertest/types.js';
 import type { Role } from '../../src/common/auth/roles.decorator.js';
+import { AnnouncementsModule } from '../../src/announcements/announcements.module.js';
+import { Announcement } from '../../src/announcements/schemas/announcement.schema.js';
 import { CommonModule } from '../../src/common/common.module.js';
 import { HealthController } from '../../src/health/health.controller.js';
 import { HealthService } from '../../src/health/health.service.js';
@@ -33,6 +35,7 @@ const NOWHERE = 'http://127.0.0.1:9';
 export async function createTestApp(options: { servicesUrl?: string } = {}) {
   const connection = fakeConnection();
   const reports = createMemoryModel({ needs: '' });
+  const announcements = createMemoryModel({ pinned: false });
   const url = options.servicesUrl ?? NOWHERE;
 
   const moduleRef = await Test.createTestingModule({
@@ -52,15 +55,18 @@ export async function createTestApp(options: { servicesUrl?: string } = {}) {
       JwtModule.register({ global: true, secret: TEST_JWT_SECRET }),
       CommonModule,
       ReportsModule,
+      AnnouncementsModule,
     ],
     controllers: [HealthController],
     providers: [HealthService, { provide: getConnectionToken(), useValue: connection }],
   })
     .overrideProvider(getModelToken(Report.name))
     .useValue(reports)
+    .overrideProvider(getModelToken(Announcement.name))
+    .useValue(announcements)
     .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>({ logger: false });
   Logger.overrideLogger(false);
   await app.init();
-  return { app, connection, reports };
+  return { app, connection, reports, announcements };
 }

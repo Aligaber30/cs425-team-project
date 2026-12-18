@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AnnouncementsModule } from './announcements/announcements.module.js';
 import { CommonModule } from './common/common.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ReportsModule } from './reports/reports.module.js';
@@ -22,6 +23,7 @@ import { ReportsModule } from './reports/reports.module.js';
     }),
     CommonModule,
     ReportsModule,
+    AnnouncementsModule,
     HealthModule,
   ],
 })
