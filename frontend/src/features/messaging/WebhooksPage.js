@@ -207,9 +207,11 @@ function Deliveries({ hookId, onError }) {
                 </td>
                 <td>
                   <ul className={styles.tries}>
-                    {d.log.map((l) => (
-                      <li key={l.attempt}>
-                        {l.attempt}. {time(l.at)} {l.ok ? `${l.statusCode} OK` : l.error} ({l.ms} ms)
+                    {/* Numbered in order; "Send again" starts a new round of tries, marked as such. */}
+                    {d.log.map((l, i) => (
+                      <li key={i}>
+                        {i + 1}. {time(l.at)} {l.ok ? `${l.statusCode} OK` : l.error} ({l.ms} ms)
+                        {i > 0 && l.attempt === 1 ? ' — sent again' : ''}
                       </li>
                     ))}
                   </ul>

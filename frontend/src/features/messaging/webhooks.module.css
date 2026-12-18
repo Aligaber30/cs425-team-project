@@ -82,7 +82,8 @@
   white-space: nowrap;
 }
 .answer {
-  max-width: 260px;
+  min-width: 220px;
+  max-width: 320px;
   overflow-wrap: anywhere;
   font-family: ui-monospace, monospace;
   font-size: 0.8rem;
