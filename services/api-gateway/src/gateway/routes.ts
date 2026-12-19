@@ -28,7 +28,8 @@ export const GATEWAY_ROUTES: GatewayRoute[] = [
   { service: 'attendance-service', prefixes: ['/attendance', '/socket.io'], longLivedPrefixes: ['/socket.io'], envVar: 'ATTENDANCE_SERVICE_URL', defaultUrl: 'http://localhost:4004', required: false },
   { service: 'meals-service', prefixes: ['/meals'], envVar: 'MEALS_SERVICE_URL', defaultUrl: 'http://localhost:4005', required: false },
   { service: 'naps-service', prefixes: ['/naps'], envVar: 'NAPS_SERVICE_URL', defaultUrl: 'http://localhost:4006', required: false },
-  { service: 'messaging-service', prefixes: ['/messages'], envVar: 'MESSAGING_SERVICE_URL', defaultUrl: 'http://localhost:4007', required: false },
+  // messaging-service also serves the live chat (Socket.IO) at /messages/socket.io.
+  { service: 'messaging-service', prefixes: ['/messages'], longLivedPrefixes: ['/messages/socket.io'], envVar: 'MESSAGING_SERVICE_URL', defaultUrl: 'http://localhost:4007', required: false },
   { service: 'reports-service', prefixes: ['/reports'], envVar: 'REPORTS_SERVICE_URL', defaultUrl: 'http://localhost:4008', required: false },
   { service: 'activities-service', prefixes: ['/activities'], envVar: 'ACTIVITIES_SERVICE_URL', defaultUrl: 'http://localhost:4009', required: false },
   { service: 'learning-service', prefixes: ['/lessons', '/grades'], envVar: 'LEARNING_SERVICE_URL', defaultUrl: 'http://localhost:4010', required: false },
