@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, UserCheck, Users, Smile, QrCode, UtensilsCrossed, Moon, Palette,
   BookOpen, Tv, ClipboardList, MessageCircle, ListChecks, Sun, Star, Heart, ShieldCheck,
-  DoorOpen, ArrowRight, MapPin,
+  DoorOpen, ArrowRight, MapPin, Megaphone, Webhook,
 } from 'lucide-react';
 
 // One place that maps the icon names used in lib/navItems.js to drawings.
@@ -10,6 +10,7 @@ const ICONS = {
   meals: UtensilsCrossed, naps: Moon, activities: Palette, lessons: BookOpen, board: Tv,
   reports: ClipboardList, chat: MessageCircle, attendance: ListChecks, day: Sun, grades: Star,
   parent: Heart, teacher: QrCode, admin: ShieldCheck, arrival: DoorOpen, arrow: ArrowRight, pin: MapPin,
+  announcements: Megaphone, webhooks: Webhook,
 };
 
 export default function Icon({ name, size = 18 }) {

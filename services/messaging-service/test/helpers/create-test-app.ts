@@ -14,6 +14,8 @@ import { HealthService } from '../../src/health/health.service.js';
 import { MessagesModule } from '../../src/messages/messages.module.js';
 import { Conversation } from '../../src/messages/schemas/conversation.schema.js';
 import { Message } from '../../src/messages/schemas/message.schema.js';
+import { Delivery } from '../../src/webhooks/schemas/delivery.schema.js';
+import { Webhook } from '../../src/webhooks/schemas/webhook.schema.js';
 import { createMemoryModel } from './memory-model.js';
 
 // Only for the tests. The real secret comes from JWT_SECRET in .env.
@@ -35,6 +37,9 @@ const NOWHERE = 'http://127.0.0.1:9';
 
 // The same modules and building blocks as the running service. The database is replaced by in-memory
 // models, and children-service and users-service by the address of a fake (see fake-team-services.ts).
+// The webhook sender in the tests: short waits, so a whole retry story takes well under a second.
+export const TEST_RETRY_DELAYS_MS = [100, 150, 200];
+
 export async function createTestApp(options: { servicesUrl?: string; timeoutMs?: number; listen?: boolean } = {}) {
   const connection = fakeConnection();
   const conversations = createMemoryModel({
@@ -45,6 +50,8 @@ export async function createTestApp(options: { servicesUrl?: string; timeoutMs?:
     unreadForStaff: 0,
   });
   const messages = createMemoryModel();
+  const webhooks = createMemoryModel({ active: true, description: '' });
+  const deliveries = createMemoryModel({ status: 'pending', attempts: 0, nextAttemptAt: null, deliveredAt: null, log: [] });
   const url = options.servicesUrl ?? NOWHERE;
   const timeout = String(options.timeoutMs ?? 2000);
 
@@ -59,6 +66,9 @@ export async function createTestApp(options: { servicesUrl?: string; timeoutMs?:
             USERS_SERVICE_URL: url,
             CHILDREN_SERVICE_TIMEOUT_MS: timeout,
             USERS_SERVICE_TIMEOUT_MS: timeout,
+            WEBHOOK_RETRY_DELAYS_MS: TEST_RETRY_DELAYS_MS.join(','),
+            WEBHOOK_TIMEOUT_MS: '500',
+            WEBHOOK_POLL_MS: '25',
           }),
         ],
       }),
@@ -73,6 +83,10 @@ export async function createTestApp(options: { servicesUrl?: string; timeoutMs?:
     .useValue(conversations)
     .overrideProvider(getModelToken(Message.name))
     .useValue(messages)
+    .overrideProvider(getModelToken(Webhook.name))
+    .useValue(webhooks)
+    .overrideProvider(getModelToken(Delivery.name))
+    .useValue(deliveries)
     .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>({ logger: false });
   Logger.overrideLogger(false);
@@ -86,5 +100,5 @@ export async function createTestApp(options: { servicesUrl?: string; timeoutMs?:
   } else {
     await app.init();
   }
-  return { app, url: appUrl, connection, conversations, messages };
+  return { app, url: appUrl, connection, conversations, messages, webhooks, deliveries };
 }

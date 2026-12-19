@@ -10,7 +10,7 @@
 | 2 | Hala Mohammed | H238775 | `children-service` (4003), `attendance-service` (4004) | Live attendance feed (WebSockets) |
 | 3 | Ali | Aligaber30 | `meals-service` (4005), `naps-service` (4006) | Live "my child's day" feed for parents (short polling) |
 | 4 | Eyad Amgad | eyadamgad25 | `activities-service` (4009), `learning-service` (4010) | Live classroom board with a countdown (HTTP long polling) |
-| 5 | Saif | Saif-abubakr | | |
+| 5 | Saif | Saif-abubakr | `messaging-service` (4007), `reports-service` (4008) | Webhooks: messaging-service sends signed, retried chat events to reports-service (the parent-teacher chat itself is live in the browser over Socket.IO) |
 
 Shared by the whole team (not counted as anyone's own service): `api-gateway` (4000, the one address the website calls) and `auth-service` (4001, login and the token). Started by Shahd.
 

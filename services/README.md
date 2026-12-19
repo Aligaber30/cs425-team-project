@@ -12,6 +12,8 @@ One folder per NestJS microservice. Every service has its own database and its o
 | `attendance-service` | 4004 | Hala | check-in and check-out |
 | `activities-service` | 4009 | Eyad | what each class is doing now, live classroom board (long polling) |
 | `learning-service` | 4010 | Eyad | lesson plans and grades |
+| `messaging-service` | 4007 | Saif | parent-teacher chat (live over Socket.IO), sends chat events to webhooks |
+| `reports-service` | 4008 | Saif | daily reports and announcements; receives messaging-service's webhooks |
 | `_shared-auth` | none | Shahd | the guard files everyone copies (see its README) |
 
 ## Set up the database (MongoDB Atlas, free, about 10 minutes)
