@@ -8,6 +8,7 @@ const pick = (direct, local) => API_URL || direct || local;
 export const SERVICE_URLS = {
   auth: pick(process.env.NEXT_PUBLIC_AUTH_SERVICE_URL, 'http://localhost:4001'),
   registration: pick(process.env.NEXT_PUBLIC_REGISTRATION_SERVICE_URL, 'http://localhost:4011'),
+  notifications: pick(process.env.NEXT_PUBLIC_NOTIFICATIONS_SERVICE_URL, 'http://localhost:4012'),
   users: pick(process.env.NEXT_PUBLIC_USERS_SERVICE_URL, 'http://localhost:4002'),
   children: pick(process.env.NEXT_PUBLIC_CHILDREN_SERVICE_URL, 'http://localhost:4003'),
   attendance: pick(process.env.NEXT_PUBLIC_ATTENDANCE_SERVICE_URL, 'http://localhost:4004'),

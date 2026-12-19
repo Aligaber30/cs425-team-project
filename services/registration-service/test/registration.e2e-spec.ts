@@ -4,16 +4,16 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcryptjs';
-import http from 'node:http';
 import request from 'supertest';
 import { passwordHasherProvider } from '../src/common/password-hasher';
-import { AlertsService } from '../src/requests/alerts.service';
+import { NotificationsClient } from '../src/notifications-client/notifications-client.service';
 import { InternalRegistrationsController } from '../src/requests/internal.controller';
 import { RequestsController } from '../src/requests/requests.controller';
 import { RequestsService } from '../src/requests/requests.service';
 import { RegistrationRequest } from '../src/requests/schemas/registration-request.schema';
 import { UsersClient, type NewUser, type PublicUser } from '../src/users-client/users-client.service';
 import { InMemoryModel } from './in-memory-model';
+import { FakeNotifier } from './fake-notifier';
 import { setupApp } from './setup';
 
 // A stand-in for users-service that behaves like the real one (hashes, 404, 401, 409).
@@ -44,6 +44,7 @@ describe('registration-service (HTTP, fake users-service and in-memory database)
   let app: INestApplication;
   let jwt: JwtService;
   let fakeUsers: FakeUsersClient;
+  const fakeNotifier = new FakeNotifier();
   let adminToken: string;
   let parentToken: string;
   const server = () => app.getHttpServer();
@@ -61,7 +62,7 @@ describe('registration-service (HTTP, fake users-service and in-memory database)
       controllers: [RequestsController, InternalRegistrationsController],
       providers: [
         RequestsService,
-        AlertsService,
+        { provide: NotificationsClient, useValue: fakeNotifier },
         passwordHasherProvider,
         { provide: UsersClient, useValue: fakeUsers },
         { provide: getModelToken(RegistrationRequest.name), useValue: new InMemoryModel([], { status: 'pending', classroom: '', reviewedAt: null, reviewedBy: null, reviewedByName: null, rejectionReason: '', resubmitCount: 0, resubmittedAt: null }) },
@@ -169,38 +170,31 @@ describe('registration-service (HTTP, fake users-service and in-memory database)
     fakeUsers.down = false;
   });
 
-  it('live stream: needs an admin token in ?token= and pushes a new request as it arrives', async () => {
-    await request(server()).get('/registrations/stream').expect(401);
-    await request(server()).get(`/registrations/stream?token=${parentToken}`).expect(403);
+  it('every new request is reported to notifications-service (which streams it live), without the password', async () => {
+    fakeNotifier.reports.length = 0;
+    await request(server())
+      .post('/registrations')
+      .send({ name: 'Live', email: 'live@example.com', password: 'my-password', role: 'parent' })
+      .expect(201);
+    expect(fakeNotifier.reports).toHaveLength(1);
+    expect(fakeNotifier.reports[0].kind).toBe('request.created');
+    expect(fakeNotifier.reports[0].request).toMatchObject({ email: 'live@example.com', status: 'pending' });
+    expect(JSON.stringify(fakeNotifier.reports[0].request)).not.toMatch(/passwordHash|my-password/);
+  });
 
-    await app.listen(0);
-    const port = (app.getHttpServer().address() as { port: number }).port;
-    let giveUp: NodeJS.Timeout;
-    const received = await new Promise<string>((resolve, reject) => {
-      const req = http.get(`http://127.0.0.1:${port}/registrations/stream?token=${adminToken}`, (res) => {
-        expect(res.statusCode).toBe(200);
-        expect(res.headers['content-type']).toMatch(/text\/event-stream/);
-        let body = '';
-        res.on('data', (chunk) => {
-          body += chunk.toString();
-          if (body.includes('request.created')) {
-            req.destroy();
-            resolve(body);
-          }
-        });
-        // the connection is open: now a parent signs up
-        setTimeout(() => {
-          void request(`http://127.0.0.1:${port}`)
-            .post('/registrations')
-            .send({ name: 'Live', email: 'live@example.com', password: 'my-password', role: 'parent' })
-            .end(() => undefined);
-        }, 100);
-      });
-      req.on('error', (e) => (e as NodeJS.ErrnoException).code === 'ECONNRESET' ? undefined : reject(e));
-      giveUp = setTimeout(() => reject(new Error('no event within 4 s')), 4000);
-    }).finally(() => clearTimeout(giveUp));
-    expect(received).toMatch(/event: request\.created/);
-    expect(received).toMatch(/live@example\.com/);
-    expect(received).not.toMatch(/passwordHash/);
+  it('the live stream no longer lives here: it moved to notifications-service', async () => {
+    await request(server()).get('/registrations/stream').expect(404);
+  });
+
+  it('approving reports the new account id, so notifications-service can check the parent\'s children', async () => {
+    const reg = await request(server())
+      .post('/registrations')
+      .send({ name: 'Mona P', email: 'monap@example.com', password: 'my-password', role: 'parent' })
+      .expect(201);
+    fakeNotifier.reports.length = 0;
+    await request(server()).patch(`/registrations/${reg.body.request.id}/approve`).set(as(adminToken)).send({}).expect(200);
+    expect(fakeNotifier.reports).toHaveLength(1);
+    expect(fakeNotifier.reports[0]).toMatchObject({ kind: 'request.updated', request: { status: 'approved' } });
+    expect(fakeNotifier.reports[0].userId).toMatch(/^u\d+$/);
   });
 });

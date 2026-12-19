@@ -29,6 +29,7 @@ Login is still checked **inside each service** (with the shared `JWT_SECRET`), s
 | `/auth` | auth-service | `AUTH_SERVICE_URL` (http://localhost:4001) |
 | `/users` | users-service | `USERS_SERVICE_URL` (http://localhost:4002) |
 | `/registrations` | registration-service | `REGISTRATION_SERVICE_URL` (http://localhost:4011) |
+| `/notifications` | notifications-service | `NOTIFICATIONS_SERVICE_URL` (http://localhost:4012) |
 | `/children` | children-service | `CHILDREN_SERVICE_URL` (http://localhost:4003) |
 | `/attendance` and `/socket.io` | attendance-service | `ATTENDANCE_SERVICE_URL` (http://localhost:4004) |
 | `/meals` | meals-service | `MEALS_SERVICE_URL` (http://localhost:4005) |

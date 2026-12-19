@@ -1,4 +1,4 @@
-# Render Blueprint: creates Shahd's four services online from this repository.
+# Render Blueprint: creates Shahd's services online (gateway, users, registration, notifications, auth) from this repository.
 # Values marked "sync: false" are secrets. Render asks for them when the Blueprint is created, so none are stored here.
 services:
   - type: web
@@ -23,6 +23,8 @@ services:
       - key: USERS_SERVICE_URL
         sync: false
       - key: REGISTRATION_SERVICE_URL
+        sync: false
+      - key: NOTIFICATIONS_SERVICE_URL
         sync: false
       - key: CHILDREN_SERVICE_URL
         sync: false
@@ -71,6 +73,36 @@ services:
       - key: INTERNAL_API_KEY
         sync: false
       - key: USERS_SERVICE_URL
+        sync: false
+      - key: NOTIFICATIONS_SERVICE_TIMEOUT_MS
+        value: "60000"
+      - key: NOTIFICATIONS_SERVICE_URL
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false
+
+  - type: web
+    name: wws-notifications-service
+    runtime: node
+    region: frankfurt
+    plan: free
+    rootDir: services/notifications-service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: CHILDREN_SERVICE_TIMEOUT_MS
+        value: "60000"
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: CHILDREN_SERVICE_URL
         sync: false
       - key: FRONTEND_ORIGIN
         sync: false

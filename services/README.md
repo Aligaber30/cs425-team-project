@@ -6,8 +6,9 @@ One folder per NestJS microservice. Every service has its own database and its o
 | --- | --- | --- | --- |
 | `api-gateway` | 4000 | Shahd (shared by the team) | the one address the website calls; forwards each request to the right service |
 | `auth-service` | 4001 | Shahd (shared by the team) | the shared Authentication Service: login and the JWT |
-| `registration-service` | 4011 | Shahd | sign-up requests, admin approval, live admin alert (SSE) |
-| `users-service` | 4002 | Shahd | user accounts |
+| `registration-service` | 4011 | Shahd | sign-up requests, admin approval and rejection, resubmission |
+| `notifications-service` | 4012 | Shahd | admin notification centre, live admin alert (SSE) |
+| `users-service` | 4002 | Shahd (shared by the team) | user accounts |
 | `children-service` | 4003 | Hala | children |
 | `attendance-service` | 4004 | Hala | check-in and check-out |
 | `activities-service` | 4009 | Eyad | what each class is doing now, live classroom board (long polling) |
@@ -18,7 +19,7 @@ One folder per NestJS microservice. Every service has its own database and its o
 
 ## Set up the database (MongoDB Atlas, free, about 10 minutes)
 
-One free Atlas cluster is enough. Each service uses its own database inside it (`users_db`, `registration_db`, and so on; auth-service has none).
+One free Atlas cluster is enough. Each service uses its own database inside it (`users_db`, `registration_db`, `notifications_db`, and so on; auth-service has none).
 Databases and collections are created automatically the first time a service saves something.
 
 1. Go to https://www.mongodb.com/cloud/atlas and sign up (a Google account works).
@@ -29,6 +30,7 @@ Databases and collections are created automatically the first time a service sav
 6. Replace `<password>` with your real password and put the database name before the `?`:
    - users-service: `...mongodb.net/users_db?retryWrites=true&w=majority`
    - registration-service: `...mongodb.net/registration_db?retryWrites=true&w=majority`
+   - notifications-service: `...mongodb.net/notifications_db?retryWrites=true&w=majority`
    - auth-service has no database, so it needs no `MONGO_URI`
 7. In each service folder copy `.env.example` to `.env` and paste the string into `MONGO_URI`.
 8. Make two secrets and put the **same** values in every service's `.env` file. In a terminal run this twice and use one result for `JWT_SECRET` and the other for `INTERNAL_API_KEY`:
@@ -39,7 +41,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 9. Start users-service (`npm run start:dev`). It must print `users-service is running on http://localhost:4002` with no red error. Then run `npm run seed:admin` once. It prints `Admin ... created.`
 10. In Atlas, **Browse Collections** should now show `users_db` with a `users` collection that holds your admin.
-11. Start registration-service and auth-service in more terminals (users-service must already run), then `api-gateway` (`npm run start:dev` in `services/api-gateway`), then the frontend (`npm run dev` in `frontend`). Log in at http://localhost:3000/login with the admin email and password from `.env`.
+11. Start registration-service, notifications-service and auth-service in more terminals (users-service must already run), then `api-gateway` (`npm run start:dev` in `services/api-gateway`), then the frontend (`npm run dev` in `frontend`). Log in at http://localhost:3000/login with the admin email and password from `.env`.
 
 **If you see `querySrv ECONNREFUSED`:** your internet or DNS blocks the short `mongodb+srv://` address (this happens on some Egyptian networks).
 In Atlas, **Connect**, **Drivers**, turn **Legacy URI String** on and copy the long `mongodb://...` string instead. Put the database name right after the last `/`

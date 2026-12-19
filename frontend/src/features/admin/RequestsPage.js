@@ -61,7 +61,7 @@ export default function RequestsPage({ initialRows = null }) {
   useEffect(() => {
     const session = getSession();
     if (!session?.token || typeof EventSource === 'undefined') return undefined;
-    const url = `${SERVICE_URLS.registration}/registrations/stream?token=${encodeURIComponent(session.token)}`;
+    const url = `${SERVICE_URLS.notifications}/notifications/stream?token=${encodeURIComponent(session.token)}`;
     const source = new EventSource(url);
     let wasDown = false;
     source.onopen = () => {
@@ -80,7 +80,7 @@ export default function RequestsPage({ initialRows = null }) {
     };
     source.addEventListener('request.created', (e) => {
       try {
-        const r = JSON.parse(e.data);
+        const r = JSON.parse(e.data).request; // notifications-service wraps the sign-up request
         showToast(`New sign-up request from ${r.name} (${r.role})`);
       } catch {
         showToast('New sign-up request');
@@ -89,7 +89,7 @@ export default function RequestsPage({ initialRows = null }) {
     });
     source.addEventListener('request.resubmitted', (e) => {
       try {
-        const r = JSON.parse(e.data);
+        const r = JSON.parse(e.data).request;
         showToast(`${r.name} corrected a rejected request and sent it again`);
       } catch {
         showToast('A rejected request was sent again');

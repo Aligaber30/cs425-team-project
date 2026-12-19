@@ -10,8 +10,8 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { PASSWORD_HASHER, type PasswordHasher } from '../common/password-hasher';
+import { NotificationsClient } from '../notifications-client/notifications-client.service';
 import { UsersClient } from '../users-client/users-client.service';
-import { AlertsService } from './alerts.service';
 import type { ApproveRequestDto } from './dto/approve-request.dto';
 import type { LookupRequestDto } from './dto/lookup-request.dto';
 import type { RegisterDto } from './dto/register.dto';
@@ -48,7 +48,7 @@ export class RequestsService {
   constructor(
     @InjectModel(RegistrationRequest.name) private readonly model: Model<RegistrationRequestDocument>,
     private readonly users: UsersClient,
-    private readonly alerts: AlertsService,
+    private readonly notifier: NotificationsClient,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
   ) {}
 
@@ -66,7 +66,7 @@ export class RequestsService {
       role: dto.role,
       passwordHash: await this.hasher.hash(dto.password),
     });
-    this.alerts.emit({ type: 'request.created', request: request.toJSON() as unknown as Record<string, unknown> });
+    void this.notifier.report('request.created', request.toJSON() as unknown as Record<string, unknown>);
     return request;
   }
 
@@ -94,8 +94,9 @@ export class RequestsService {
     if (request.role === 'teacher' && !classroom) {
       throw new BadRequestException('A classroom is required to approve a teacher');
     }
+    let created: { id: string };
     try {
-      await this.users.create({
+      created = await this.users.create({
         name: request.name,
         email: request.email,
         passwordHash: request.passwordHash,
@@ -111,7 +112,7 @@ export class RequestsService {
       throw err;
     }
     request.classroom = classroom;
-    return this.finish(request, 'approved', admin);
+    return this.finish(request, 'approved', admin, created.id);
   }
 
   async reject(id: string, dto: RejectRequestDto, admin: Reviewer): Promise<RegistrationRequestDocument> {
@@ -164,7 +165,7 @@ export class RequestsService {
     request.resubmitCount = (request.resubmitCount ?? 0) + 1;
     request.resubmittedAt = new Date();
     await request.save();
-    this.alerts.emit({ type: 'request.resubmitted', request: request.toJSON() as unknown as Record<string, unknown> });
+    void this.notifier.report('request.resubmitted', request.toJSON() as unknown as Record<string, unknown>);
     return request;
   }
 
@@ -195,13 +196,14 @@ export class RequestsService {
     request: RegistrationRequestDocument,
     status: RequestStatus,
     admin: Reviewer,
+    userId?: string,
   ): Promise<RegistrationRequestDocument> {
     request.status = status;
     request.reviewedAt = new Date();
     request.reviewedBy = admin.id;
     request.reviewedByName = admin.name;
     await request.save();
-    this.alerts.emit({ type: 'request.updated', request: request.toJSON() as unknown as Record<string, unknown> });
+    void this.notifier.report('request.updated', request.toJSON() as unknown as Record<string, unknown>, userId);
     return request;
   }
 }
