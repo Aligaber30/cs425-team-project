@@ -7,13 +7,14 @@ import * as bcrypt from 'bcryptjs';
 import http from 'node:http';
 import request from 'supertest';
 import { passwordHasherProvider } from '../src/common/password-hasher';
-import { AlertsService } from '../src/requests/alerts.service';
+import { NotificationsClient } from '../src/notifications-client/notifications-client.service';
 import { InternalRegistrationsController } from '../src/requests/internal.controller';
 import { RequestsController } from '../src/requests/requests.controller';
 import { RequestsService } from '../src/requests/requests.service';
 import { RegistrationRequest } from '../src/requests/schemas/registration-request.schema';
 import { UsersClient, type NewUser, type PublicUser } from '../src/users-client/users-client.service';
 import { InMemoryModel } from './in-memory-model';
+import { FakeNotifier } from './fake-notifier';
 import { setupApp } from './setup';
 
 // A stand-in for users-service (same behaviour as in registration.e2e-spec.ts).
@@ -41,6 +42,7 @@ class FakeUsersClient {
 describe('registration-service: review trail, rejection reason and resubmit', () => {
   let app: INestApplication;
   let fakeUsers: FakeUsersClient;
+  const fakeNotifier = new FakeNotifier();
   let monaToken: string; // admin "Mona"
   let samiToken: string; // a second admin, "Sami"
   const server = () => app.getHttpServer();
@@ -59,7 +61,7 @@ describe('registration-service: review trail, rejection reason and resubmit', ()
       controllers: [RequestsController, InternalRegistrationsController],
       providers: [
         RequestsService,
-        AlertsService,
+        { provide: NotificationsClient, useValue: fakeNotifier },
         passwordHasherProvider,
         { provide: UsersClient, useValue: fakeUsers },
         {
@@ -175,32 +177,16 @@ describe('registration-service: review trail, rejection reason and resubmit', ()
         (await request(server()).get('/internal/registrations/status?email=yara@gmail.com').set(internal).expect(200)).body,
       ).toEqual({ status: 'rejected' });
 
-      await app.listen(0);
-      const port = (app.getHttpServer().address() as { port: number }).port;
-      let giveUp: NodeJS.Timeout;
-      const received = await new Promise<string>((resolve, reject) => {
-        const req = http.get(`http://127.0.0.1:${port}/registrations/stream?token=${monaToken}`, (res) => {
-          let body = '';
-          res.on('data', (chunk) => {
-            body += chunk.toString();
-            if (body.includes('request.resubmitted')) {
-              req.destroy();
-              resolve(body);
-            }
-          });
-          setTimeout(() => {
-            void request(`http://127.0.0.1:${port}`)
-              .post('/registrations/resubmit')
-              .send({ email: 'yara@gmail.com', password: 'yara-password', name: 'Yara Hassan', role: 'teacher', newEmail: 'Yara@School.edu' })
-              .end(() => undefined);
-          }, 100);
-        });
-        req.on('error', (e) => ((e as NodeJS.ErrnoException).code === 'ECONNRESET' ? undefined : reject(e)));
-        giveUp = setTimeout(() => reject(new Error('no event within 4 s')), 4000);
-      }).finally(() => clearTimeout(giveUp));
-      expect(received).toMatch(/event: request\.resubmitted/);
-      expect(received).toMatch(/yara@school\.edu/);
-      expect(received).not.toMatch(/passwordHash/);
+      fakeNotifier.reports.length = 0;
+      await request(server())
+        .post('/registrations/resubmit')
+        .send({ email: 'yara@gmail.com', password: 'yara-password', name: 'Yara Hassan', role: 'teacher', newEmail: 'Yara@School.edu' })
+        .expect(200);
+      // the admins are told through notifications-service
+      expect(fakeNotifier.reports).toHaveLength(1);
+      expect(fakeNotifier.reports[0].kind).toBe('request.resubmitted');
+      expect(fakeNotifier.reports[0].request).toMatchObject({ email: 'yara@school.edu', status: 'pending' });
+      expect(JSON.stringify(fakeNotifier.reports[0].request)).not.toMatch(/passwordHash/);
 
       const status = await request(server()).post('/registrations/status').send({ email: 'yara@school.edu', password: 'yara-password' }).expect(200);
       expect(status.body).toMatchObject({ status: 'pending', name: 'Yara Hassan', email: 'yara@school.edu', rejectionReason: '', resubmitCount: 1 });

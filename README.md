@@ -6,13 +6,13 @@
 
 | # | Name | GitHub username | NestJS microservices | Real-time feature |
 |---|------|-----------------|----------------------|-------------------|
-| 1 | Shahd Eldaly | seldaly | `users-service` (4002), `registration-service` (4011); also maintains the shared `auth-service` (4001) | Live admin alert for new sign-up requests (Server-Sent Events) |
+| 1 | Shahd Eldaly | seldaly | `registration-service` (4011), `notifications-service` (4012); also maintains the shared `users-service` (4002) and `auth-service` (4001) | Live admin alert for new sign-up requests (Server-Sent Events) |
 | 2 | Hala Mohammed | H238775 | `children-service` (4003), `attendance-service` (4004) | Live attendance feed (WebSockets) |
 | 3 | Ali | Aligaber30 | `meals-service` (4005), `naps-service` (4006) | Live "my child's day" feed for parents (short polling) |
 | 4 | Eyad Amgad | eyadamgad25 | `activities-service` (4009), `learning-service` (4010) | Live classroom board with a countdown (HTTP long polling) |
 | 5 | Saif | Saif-abubakr | | |
 
-Shared by the whole team (not counted as anyone's own service): `api-gateway` (4000, the one address the website calls) and `auth-service` (4001, login and the token). Started by Shahd.
+Shared by the whole team (not counted as anyone's own service): `api-gateway` (4000, the one address the website calls), `auth-service` (4001, login and the token) and `users-service` (4002, every account). Started by Shahd.
 
 ## What each member builds
 

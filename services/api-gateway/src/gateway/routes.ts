@@ -22,6 +22,8 @@ export const GATEWAY_ROUTES: GatewayRoute[] = [
   { service: 'auth-service', prefixes: ['/auth'], envVar: 'AUTH_SERVICE_URL', defaultUrl: 'http://localhost:4001', required: true },
   { service: 'users-service', prefixes: ['/users'], envVar: 'USERS_SERVICE_URL', defaultUrl: 'http://localhost:4002', required: true },
   { service: 'registration-service', prefixes: ['/registrations'], envVar: 'REGISTRATION_SERVICE_URL', defaultUrl: 'http://localhost:4011', required: true },
+  // notifications-service also serves the live admin alert (Server-Sent Events) at /notifications/stream.
+  { service: 'notifications-service', prefixes: ['/notifications'], envVar: 'NOTIFICATIONS_SERVICE_URL', defaultUrl: 'http://localhost:4012', required: false },
   { service: 'children-service', prefixes: ['/children'], envVar: 'CHILDREN_SERVICE_URL', defaultUrl: 'http://localhost:4003', required: true },
   // Teammates: change the prefixes below to the paths your service really uses.
   // attendance-service also serves the live attendance feed (Socket.IO) at /socket.io.

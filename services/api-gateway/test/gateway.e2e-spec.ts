@@ -17,7 +17,7 @@ function startStub(): Promise<{ server: http.Server; url: string; streamClosed: 
       res.setHeader('content-type', 'application/json');
       return res.end(JSON.stringify({ status: 'ok' }));
     }
-    if (req.url?.startsWith('/registrations/stream')) {
+    if (req.url?.startsWith('/notifications/stream')) {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       res.write('event: request.created\ndata: {"id":"r1"}\n\n');
       const timer = setTimeout(() => res.write('event: request.updated\ndata: {"id":"r1"}\n\n'), 300);
@@ -77,6 +77,7 @@ describe('api-gateway (HTTP, stand-in services)', () => {
     app = await makeApp({
       AUTH_SERVICE_URL: stub.url,
       REGISTRATION_SERVICE_URL: stub.url,
+      NOTIFICATIONS_SERVICE_URL: stub.url,
       CHILDREN_SERVICE_URL: stub.url,
       USERS_SERVICE_URL: DOWN,
       ATTENDANCE_SERVICE_URL: DOWN,
@@ -182,7 +183,7 @@ describe('api-gateway (HTTP, stand-in services)', () => {
       const started = Date.now();
       let firstAt = 0;
       const req = http.get(
-        { host: '127.0.0.1', port, path: '/registrations/stream?token=abc', headers: { accept: 'text/event-stream' } },
+        { host: '127.0.0.1', port, path: '/notifications/stream?token=abc', headers: { accept: 'text/event-stream' } },
         (res) => {
           expect(res.headers['content-type']).toMatch(/text\/event-stream/);
           res.setEncoding('utf8');
@@ -213,7 +214,7 @@ describe('api-gateway: all required services up, and the rate limit', () => {
     stub = await startStub();
     const urls: Record<string, string> = {};
     for (const v of [
-      'AUTH', 'USERS', 'REGISTRATION', 'CHILDREN', 'ATTENDANCE', 'MEALS', 'NAPS', 'MESSAGING', 'REPORTS', 'ACTIVITIES', 'LEARNING',
+      'AUTH', 'USERS', 'REGISTRATION', 'NOTIFICATIONS', 'CHILDREN', 'ATTENDANCE', 'MEALS', 'NAPS', 'MESSAGING', 'REPORTS', 'ACTIVITIES', 'LEARNING',
     ]) urls[`${v}_SERVICE_URL`] = stub.url;
     app = await makeApp({ ...urls, RATE_LIMIT_PER_MINUTE: '3' });
   });

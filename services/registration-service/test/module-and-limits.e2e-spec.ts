@@ -7,7 +7,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { RequestsController } from '../src/requests/requests.controller';
-import { AlertsService } from '../src/requests/alerts.service';
+import { NotificationsClient } from '../src/notifications-client/notifications-client.service';
 import { RequestsService } from '../src/requests/requests.service';
 import { UsersClient } from '../src/users-client/users-client.service';
 import { UsersClientModule } from '../src/users-client/users-client.module';
@@ -21,16 +21,37 @@ describe('dynamic module, lifecycle hook and sign-up rate limit', () => {
     await moduleRef.close();
   });
 
-  it('AlertsService ends every open live stream when the module is destroyed (lifecycle hook)', () => {
-    const alerts = new AlertsService();
-    const seen: string[] = [];
-    let completed = false;
-    alerts.stream().subscribe({ next: (e) => seen.push(String(e.type)), complete: () => (completed = true) });
-    alerts.emit({ type: 'request.created', request: { id: '1' } });
-    expect(seen).toEqual(['request.created']);
-    expect(completed).toBe(false);
-    alerts.onModuleDestroy(); // Nest calls this when the app shuts down
-    expect(completed).toBe(true);
+  describe('NotificationsClient (reports to notifications-service)', () => {
+    const makeClient = (env: Record<string, string>) => new NotificationsClient({ get: (k: string) => env[k] } as never);
+    const originalFetch = global.fetch;
+    afterEach(() => {
+      global.fetch = originalFetch;
+    });
+
+    it('is switched off without NOTIFICATIONS_SERVICE_URL (no call is made)', async () => {
+      const fetchMock = jest.fn();
+      global.fetch = fetchMock as never;
+      await makeClient({}).report('request.created', { name: 'A' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('sends the secret key and a readable title', async () => {
+      const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+      global.fetch = fetchMock as never;
+      await makeClient({ NOTIFICATIONS_SERVICE_URL: 'http://n:4012/', INTERNAL_API_KEY: 'k' }).report('request.created', { name: 'Mona', role: 'parent' });
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe('http://n:4012/internal/notifications');
+      expect(init.headers['x-internal-key']).toBe('k');
+      expect(JSON.parse(init.body)).toMatchObject({ kind: 'request.created', title: 'New parent sign-up: Mona' });
+    });
+
+    it('never fails the sign-up when notifications-service is down or answers an error', async () => {
+      const client = makeClient({ NOTIFICATIONS_SERVICE_URL: 'http://n:4012' });
+      global.fetch = jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED')) as never;
+      await expect(client.report('request.updated', { name: 'A', role: 'teacher', status: 'approved' })).resolves.toBeUndefined();
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 }) as never;
+      await expect(client.report('request.updated', { name: 'A', status: 'rejected' })).resolves.toBeUndefined();
+    });
   });
 
   describe('POST /registrations rate limit', () => {
@@ -45,7 +66,6 @@ describe('dynamic module, lifecycle hook and sign-up rate limit', () => {
         ],
         controllers: [RequestsController],
         providers: [
-          AlertsService,
           { provide: APP_GUARD, useClass: ThrottlerGuard },
           { provide: RequestsService, useValue: { register: async () => ({ id: 'r1' }) } },
         ],

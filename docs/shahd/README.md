@@ -3,9 +3,9 @@
 CS425 Service-Oriented Computing, MSA University. Team project: the **WWS Nursery** website.
 This document covers my part, in the ten points the project brief asks for.
 
-My part is two NestJS microservices (`users-service` and `registration-service`), the live alert for admins (Server-Sent Events), the **review trail** and the **reject, correct and resubmit** path for sign-up requests, the website pages
+My part is two NestJS microservices of my own, **`registration-service`** and **`notifications-service`**, and the live alert for admins (Server-Sent Events), which `notifications-service` now serves. It also covers the **review trail** and the **reject, correct and resubmit** path for sign-up requests, the website pages
 for login, sign-up, resubmit, staff, About and the admin pages, the shared page layout, and the pieces the whole team shares:
-the **API Gateway** and the **Authentication Service** (`auth-service`). Those two are shared work and are not counted as my own services.
+the **API Gateway**, the **Authentication Service** (`auth-service`) and the **Users Service** (`users-service`). These three are shared by the whole team (everyone needs accounts, login and one entry point), so they are **not counted as my own services**.
 
 | # | Point |
 | --- | --- |
@@ -26,14 +26,15 @@ the **API Gateway** and the **Authentication Service** (`auth-service`). Those t
 
 | Service | Port | Database | Owner | What it does |
 | --- | --- | --- | --- | --- |
-| `users-service` | 4002 | `users_db` | **Shahd** | Owns every account (parent, teacher, admin). Stores passwords only as bcrypt hashes. Admins manage accounts; people read and update only themselves. Serves the public staff list. |
-| `registration-service` | 4011 | `registration_db` | **Shahd** | Takes public sign-up requests, lets an admin approve or reject them (the request keeps who decided and when, and the reason for a rejection), lets a rejected applicant see the reason, correct the details and send the request again, and pushes a live alert to every admin who is watching. |
+| `registration-service` | 4011 | `registration_db` | **Shahd** (own service 1) | Takes public sign-up requests, lets an admin approve or reject them (the request keeps who decided and when, and the reason for a rejection), lets a rejected applicant see the reason, correct the details and send the request again. Every change is reported to notifications-service. |
+| `notifications-service` | 4012 | `notifications_db` | **Shahd** (own service 2) | The admins' notification centre. Saves a notification for every sign-up event, keeps an unread count per admin, pushes each one live to every open admin page with **Server-Sent Events**, replays what an admin missed after a dropped connection, and asks Hala's `children-service` whether a newly approved parent has a child yet. |
+| `users-service` | 4002 | `users_db` | shared (started by Shahd) | Owns every account (parent, teacher, admin). Stores passwords only as bcrypt hashes. Admins manage accounts; people read and update only themselves. Serves the public staff list. |
 | `auth-service` | 4001 | none | shared | Login. Checks the password with users-service and signs the login token (JWT) every service reads. |
 | `api-gateway` | 4000 | none | shared (built by Shahd) | The one address the website calls. Forwards each request to the right service. |
 
-The folders are `services/users-service`, `services/registration-service`, `services/auth-service` and `services/api-gateway`.
+The folders are `services/registration-service`, `services/notifications-service`, `services/users-service`, `services/auth-service` and `services/api-gateway`.
 
-Why `auth-service` has no database: it keeps no data. Accounts live in users-service and sign-up requests in registration-service,
+Why `auth-service` has no database: it keeps no data. Accounts live in users-service, sign-up requests in registration-service and notifications in notifications-service,
 so each piece of data has exactly one owner and one database. Auth only checks a password and signs a token.
 
 A **login token** is a JWT with `{ sub, role, name }`, valid for one day (`JWT_EXPIRES_IN`). Every service checks it with the same secret
@@ -49,6 +50,7 @@ flowchart LR
   G -->|/auth| A["auth-service :4001"]
   G -->|/users| U["users-service :4002"]
   G -->|/registrations| R["registration-service :4011"]
+  G -->|/notifications| N["notifications-service :4012"]
   G -->|/children| C["children-service :4003<br/>Hala"]
   G -->|"/attendance and /socket.io"| T["attendance-service :4004<br/>Hala"]
   G -.->|"/meals /naps /messages /reports /activities /lessons"| O["teammates' services<br/>4005 to 4010"]
@@ -56,15 +58,18 @@ flowchart LR
   A -->|"verify password, x-internal-key"| U
   A -->|"is the sign-up pending? x-internal-key"| R
   R -->|"create account, x-internal-key"| U
-  U ==>|"does this parent still have children? (my integration)"| C
+  R -->|"report every sign-up event, x-internal-key"| N
+  N ==>|"does this new parent have a child yet? (my integration)"| C
+  U -->|"does this parent still have children? (shared users-service)"| C
   T -->|"who is this child? (Hala's integration)"| C
 
   U --- UDB[("users_db")]
   R --- RDB[("registration_db")]
+  N --- NDB[("notifications_db")]
   C --- CDB[("children_db")]
   T --- TDB[("attendance_db")]
 
-  R -. "live alert (SSE)" .-> B
+  N -. "live alert (SSE)" .-> B
 ```
 
 How to read it:
@@ -72,7 +77,7 @@ How to read it:
 - The browser talks **only** to the gateway. The gateway forwards by the first part of the address (`routes.ts`), keeps `/internal/...` routes private, and answers CORS once.
 - Solid arrows between services are HTTP calls. Calls marked `x-internal-key` carry a shared secret (`INTERNAL_API_KEY`) that only the services know, so the browser can never call them.
 - Every service has its **own** database. No service reads another service's database; it asks that service over HTTP.
-- The dotted arrow is the live alert: registration-service pushes events to the admin's browser (section 5).
+- The dotted arrow is the live alert: notifications-service pushes events to the admin's browser (section 5).
 
 ---
 
@@ -127,17 +132,41 @@ Delete a parent who still has children: `DELETE /users/665f…` answers `409`
 { "statusCode": 409, "message": "This parent still has 2 children in the nursery. Remove or reassign them first.", "path": "/users/665f…", "timestamp": "…" }
 ```
 
-### 3.2 registration-service (port 4011)
+### 3.2 registration-service (port 4011) and 3.2b notifications-service (port 4012)
+
+#### registration-service
 
 | Method and path | Who may call | What it does |
 | --- | --- | --- |
 | `POST /registrations` | nobody (public), 10 a minute per address | send a sign-up request (parent or teacher) |
 | `GET /registrations` and `GET /registrations?status=pending` | admin | list requests (`pending`, `approved` or `rejected`) |
-| `GET /registrations/stream?token=<jwt>` | admin | the live alert (Server-Sent Events, section 5) |
 | `PATCH /registrations/:id/approve` | admin | approve: creates the account in users-service. A teacher needs a `classroom` |
 | `PATCH /registrations/:id/reject` | admin | reject, with an optional `reason` the applicant can read later |
 | `POST /registrations/status` | nobody (public), 10 a minute per address | the applicant sends the email and password from sign-up and gets the status and, if rejected, the reason |
 | `POST /registrations/resubmit` | nobody (public), 10 a minute per address | a rejected applicant sends corrected details. The request returns to `pending` |
+
+The live stream used to be `GET /registrations/stream`. It moved to notifications-service (below); that address now answers `404`.
+
+#### notifications-service (own service 2, port 4012)
+
+| Method and path | Who may call | What it does |
+| --- | --- | --- |
+| `GET /notifications` and `GET /notifications?unread=true&limit=20` | admin | the notification centre, newest first. `read` is that admin's own read state. An approved parent also carries `childrenCount` (from Hala's children-service, `null` when unknown) |
+| `GET /notifications/unread-count` | admin | `{ "unread": 3 }` for the calling admin |
+| `GET /notifications/stream?token=<jwt>` | admin | the live alert (Server-Sent Events, section 5). Honours `Last-Event-ID` |
+| `PATCH /notifications/:id/read` | admin | mark one as read for the calling admin (`404` if it does not exist, `400` for a malformed id) |
+| `POST /notifications/read-all` | admin | mark everything read for the calling admin, returns `{ "updated": 2 }` |
+| `POST /internal/notifications` | **other services only** (`x-internal-key`) | registration-service reports an event: `{ "kind": "request.created", "title": "New parent sign-up: Mona", "request": { ... }, "userId": "..." }` |
+| `GET /health` | anyone | `{ "status": "ok", "database": "connected" }` |
+
+Example (admin token):
+
+```
+GET /notifications?unread=true
+200 [ { "id": "6761...", "kind": "request.updated", "title": "Approved parent: Mona", "read": false,
+        "request": { "name": "Mona", "role": "parent", "status": "approved" },
+        "userId": "6760...", "childrenCount": 0, "createdAt": "2026-12-19T15:04:11.000Z" } ]
+```
 | `DELETE /registrations/:id` | admin | remove a request |
 | `GET /health` | nobody | health and database state |
 | `GET /internal/registrations/status?email=` | other services only | `{ "status": "pending" }`, `"rejected"` or `null` |
@@ -266,6 +295,18 @@ One MongoDB Atlas cluster (`wws-nursery`), one database per service. Collections
 | `resubmittedAt` | Date or null | when it was last sent again |
 | `createdAt`, `updatedAt` | Date | automatic |
 
+### 4.3 `notifications_db`, collection `notifications` (notifications-service, `src/notifications/schemas/notification.schema.ts`)
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `_id` | ObjectId | sent as `id`. It grows with time, so the stream uses it as the event id for replay |
+| `kind` | String | required: `request.created`, `request.updated` or `request.resubmitted` |
+| `title` | String | required, max 160, for example `New parent sign-up: Mona` |
+| `request` | Object | a copy of the sign-up request, **without** the password hash |
+| `userId` | String or null | the new account's id when a request is approved (used to ask children-service about the parent's children) |
+| `readBy` | [String] | ids of the admins who have read it, so every admin has their own read state |
+| `createdAt`, `updatedAt` | Date | automatic |
+
 auth-service has no database. The password travels hashed between services, so a clear password is never sent from one service to another.
 
 ---
@@ -287,43 +328,48 @@ sequenceDiagram
   participant Web as Website (admin page)
   participant GW as api-gateway
   participant Reg as registration-service
+  participant Not as notifications-service
   actor Parent as Parent or teacher
   Admin->>Web: open Sign-up requests
-  Web->>GW: GET /registrations/stream?token=JWT (EventSource)
-  GW->>Reg: same request, no time limit
-  Reg-->>Web: connection stays open, "ping" every 25 s
+  Web->>GW: GET /notifications/stream?token=JWT (EventSource)
+  GW->>Not: same request, no time limit
+  Not-->>Web: connection stays open, "ping" every 25 s
   Parent->>GW: POST /registrations
   GW->>Reg: forwarded
-  Reg->>Reg: save request, emit "request.created"
-  Reg-->>Web: event: request.created + the request
+  Reg->>Reg: save the request
+  Reg->>Not: POST /internal/notifications (x-internal-key)
+  Not->>Not: save the notification, publish it
+  Not-->>Web: event: request.created + the notification
   Web->>Web: add the row and show the alert
   Admin->>GW: PATCH /registrations/:id/approve
-  Reg-->>Web: event: request.updated
+  Reg->>Not: POST /internal/notifications
+  Not-->>Web: event: request.updated
 ```
 
 | Event | When | Data |
 | --- | --- | --- |
-| `request.created` | someone sent a sign-up | the request (no password hash) |
-| `request.updated` | an admin approved or rejected one | the request |
-| `request.resubmitted` | a rejected applicant corrected the details and sent it again | the request (status `pending` again). The page shows a message and reloads the list |
+| `request.created` | someone sent a sign-up | the notification: `{ id, kind, title, request, userId, read, createdAt }`. The sign-up is in `request` (no password hash) |
+| `request.updated` | an admin approved or rejected one | the same shape |
+| `request.resubmitted` | a rejected applicant corrected the details and sent it again | the same shape (status `pending` again). The page shows a message and reloads the list |
 | `ping` | every 25 seconds | `{}` (keeps proxies from closing an idle connection) |
 
-**Reconnecting.** `EventSource` reconnects by itself, but admins used to get no sign that the feed had dropped. Now `RequestsPage.js` listens to `onerror` and `onopen`:
+**Reconnecting.** `EventSource` reconnects by itself and, because every event carries an `id`, it sends `Last-Event-ID` when it does. notifications-service looks that id up in `notifications_db` and **replays everything saved since**, before the live events continue (at most 50, so an unusual id cannot flood a connection; a malformed id is ignored). On top of that, `RequestsPage.js` listens to `onerror` and `onopen`:
 when the connection drops the badge turns amber ("Reconnecting…"); when it opens again the page **reloads the list** and shows "Live alerts are back. The list was refreshed.", so a sign-up that arrived while the admin was offline is not missed.
 If the browser gives up for good (`readyState` is `CLOSED`) the badge says "Live alerts off".
 
-**How it is built.** `AlertsService` (`services/registration-service/src/requests/alerts.service.ts`) holds an RxJS `Subject`; `RequestsService` emits into it; the `@Sse('stream')` route in `requests.controller.ts` returns it as an `Observable`.
+**How it is built.** `NotificationsClient` (`services/registration-service/src/notifications-client/notifications-client.service.ts`) is called by `RequestsService` after each sign-up, approval, rejection or resubmission. It posts to `POST /internal/notifications` and **never fails the sign-up**: if notifications-service is off or slow it only logs a warning, because the sign-up matters more than the alert.
+In notifications-service, `NotificationsService.create` saves the notification, then `LiveFeedService` (`src/notifications/live-feed.service.ts`, an RxJS `Subject`) publishes it; the `@Sse('stream')` route in `notifications.controller.ts` returns it as an `Observable`.
 The browser side is in `frontend/src/features/admin/RequestsPage.js` (`new EventSource(url)`).
-`EventSource` cannot send an `Authorization` header, so the token goes in the address (`?token=`) and `JwtQueryAuthGuard` checks it. The gateway hides this value in its logs.
+`EventSource` cannot send an `Authorization` header, so the token goes in the address (`?token=`) and `JwtQueryAuthGuard` checks it. The service's logging interceptor hides this value in its logs.
 On shutdown, `onModuleDestroy` ends every open stream.
 
 **How to test it**
 
 1. Log in as admin and open `http://localhost:3000/admin/requests`. Look for "Live alerts on".
 2. In another browser window open `http://localhost:3000/signup` and send a request. The row appears in the first window by itself.
-3. Or watch the raw stream: `curl -N "http://localhost:4000/registrations/stream?token=<paste an admin token>"` and send a sign-up. You will see `event: request.created`.
-4. Reconnecting: open the requests page, stop registration-service (Ctrl+C in its terminal) and watch the badge turn amber, send a sign-up after starting the service again, and see the list refresh by itself when the badge turns green.
-5. Automated: `npm run test:e2e` in `services/registration-service` (it checks the stream and the events, including `request.resubmitted`).
+3. Or watch the raw stream: `curl -N "http://localhost:4000/notifications/stream?token=<paste an admin token>"` and send a sign-up. You will see `event: request.created`.
+4. Reconnecting: open the requests page, stop **notifications-service** (Ctrl+C in its terminal) and watch the badge turn amber, send a sign-up while it is stopped (it still works), start the service again, and see the list refresh by itself when the badge turns green. The missed notification is replayed.
+5. Automated: `npm run test:e2e` in `services/notifications-service` (11 tests: the stream, replay with `Last-Event-ID`, read state per admin) and in `services/registration-service` (that every event is reported, and that a down notifications-service never breaks a sign-up).
 
 ---
 
@@ -352,26 +398,70 @@ The shared layout I also built: `Header.js` (menu; a logged-in person sees only 
 
 ## 7. NestJS building blocks and where they are used
 
-| Building block | users-service | registration-service | auth-service | api-gateway |
+| Building block | users-service (shared) | registration-service | auth-service (shared) | api-gateway (shared) |
 | --- | --- | --- | --- | --- |
 | **Module** | `users/users.module.ts`, `health/health.module.ts`, `children-client/children-client.module.ts`, `app.module.ts` | `requests/requests.module.ts`, `users-client/users-client.module.ts`, `health/health.module.ts`, `app.module.ts` | `auth/auth.module.ts`, `users-client/…`, `registration-client/…`, `health/…`, `app.module.ts` | `gateway/gateway.module.ts`, `app.module.ts` |
 | **Controller** | `users/users.controller.ts`, `users/public.controller.ts`, `users/internal.controller.ts`, `health/health.controller.ts` | `requests/requests.controller.ts`, `requests/internal.controller.ts`, `health/health.controller.ts` | `auth/auth.controller.ts`, `health/health.controller.ts` | `gateway/gateway.controller.ts` |
-| **Service** | `users/users.service.ts`, `children-client/children-client.service.ts`, `health/health.service.ts` | `requests/requests.service.ts`, `requests/alerts.service.ts`, `users-client/users-client.service.ts` | `auth/auth.service.ts`, `users-client/…service.ts`, `registration-client/…service.ts` | `gateway/gateway.service.ts` |
+| **Service** | `users/users.service.ts`, `children-client/children-client.service.ts`, `health/health.service.ts` | `requests/requests.service.ts`, `users-client/users-client.service.ts`, `notifications-client/notifications-client.service.ts` | `auth/auth.service.ts`, `users-client/…service.ts`, `registration-client/…service.ts` | `gateway/gateway.service.ts` |
 | **DTO** (checked input) | `users/dto/create-user.dto.ts`, `update-user.dto.ts`, `internal-create-user.dto.ts`, `verify-credentials.dto.ts` | `requests/dto/register.dto.ts`, `approve-request.dto.ts`, `reject-request.dto.ts` (optional reason, max 200), `lookup-request.dto.ts` (status check), `resubmit.dto.ts` (extends the lookup DTO) | `auth/dto/login.dto.ts` | none (it forwards bodies untouched) |
 | **Pipe** | global `ValidationPipe` in `setup-app.ts` (whitelist and transform); `common/parse-object-id.pipe.ts` (a bad id gives `400`) | the same two | `ValidationPipe` in `setup-app.ts` | none |
-| **Guard** | `common/jwt-auth.guard.ts` (valid token), `common/roles.guard.ts` with `@Roles(...)`, `common/internal-key.guard.ts` (`x-internal-key`), global `ThrottlerGuard` (120 a minute) | the same, plus `common/jwt-query-auth.guard.ts` (token in `?token=` for the SSE stream) and a stricter limit on sign-up (10 a minute) | `jwt-auth.guard.ts`, `roles.guard.ts`, `ThrottlerGuard` (login 10 a minute) | `express-rate-limit` (600 a minute) |
+| **Guard** | `common/jwt-auth.guard.ts` (valid token), `common/roles.guard.ts` with `@Roles(...)`, `common/internal-key.guard.ts` (`x-internal-key`), global `ThrottlerGuard` (120 a minute) | the same, plus a stricter limit on sign-up (10 a minute) | `jwt-auth.guard.ts`, `roles.guard.ts`, `ThrottlerGuard` (login 10 a minute) | `express-rate-limit` (600 a minute) |
 | **Interceptor** | `common/logging.interceptor.ts` (logs method, address, status and time) | the same | the same | request log in `setup-app.ts` |
 | **Exception filter** | `common/all-exceptions.filter.ts` (one error shape) | the same | the same | `common/all-exceptions.filter.ts` |
 | **Middleware** | `common/request-id.middleware.ts` (adds `x-request-id`) | the same | the same | `common/request-id.middleware.ts` |
 | **Custom decorators** | `common/roles.decorator.ts`, `common/current-user.decorator.ts` | the same | the same | none |
 
-All four services also expose `GET /health`, and the first three have Swagger at `/docs` (`src/swagger.ts`).
+**notifications-service** (my second own service) uses the same building blocks:
+
+| Building block | Where in `services/notifications-service/src` |
+| --- | --- |
+| **Module** | `notifications/notifications.module.ts`, `children-client/children-client.module.ts`, `health/health.module.ts`, `app.module.ts` |
+| **Controller** | `notifications/notifications.controller.ts` (admin routes and the `@Sse('stream')` route), `notifications/internal.controller.ts`, `health/health.controller.ts` |
+| **Service / provider** | `notifications/notifications.service.ts`, `notifications/live-feed.service.ts` (RxJS `Subject`), `children-client/children-client.service.ts`, `health/health.service.ts` |
+| **DTO** | `notifications/dto/create-notification.dto.ts` (`kind` one of three, `title` 1 to 160, `request` an object), `notifications/dto/list-notifications.query.ts` (`unread` boolean, `limit` 1 to 100) |
+| **Pipe** | global `ValidationPipe` in `setup-app.ts`; `common/parse-object-id.pipe.ts` |
+| **Guard** | `common/jwt-auth.guard.ts`, `common/jwt-query-auth.guard.ts` (token in `?token=` for the SSE stream), `common/roles.guard.ts` with `@Roles('admin')`, `common/internal-key.guard.ts`, global `ThrottlerGuard` |
+| **Interceptor** | `common/logging.interceptor.ts` (a stream is logged once, the token is hidden) |
+| **Exception filter** | `common/all-exceptions.filter.ts` |
+| **Middleware** | `common/request-id.middleware.ts` |
+| **Custom decorators** | `common/roles.decorator.ts`, `common/current-user.decorator.ts`, `common/auth-header.decorator.ts` (hands a route the caller's `Authorization` header to forward) |
+| **Lifecycle hooks** | `LiveFeedService.onModuleDestroy` (ends every open stream), `HealthService.onApplicationBootstrap` and `onApplicationShutdown` |
+
+Every service also exposes `GET /health`, and each of mine has Swagger at `/docs` (`src/swagger.ts`).
 
 ---
 
 ## 8. Integration with a teammate's service
 
-**users-service asks Hala's children-service** before an admin deletes a parent.
+**notifications-service asks Hala's children-service** whether a newly approved parent already has a child. This is my integration, from my own service.
+
+Why: after an admin approves a parent, the next job is to add that parent's child. The notification centre shows the answer on the approved-parent entry, `childrenCount: 0` meaning "no child linked yet, add one in **Admin > Children**".
+
+```mermaid
+sequenceDiagram
+  actor Admin
+  participant Reg as registration-service
+  participant N as notifications-service
+  participant C as children-service (Hala)
+  Admin->>Reg: approve a parent
+  Reg->>N: POST /internal/notifications (userId of the new account)
+  Admin->>N: GET /notifications (admin token)
+  N->>C: GET /children/parent/:userId (the admin's own token)
+  C-->>N: the parent's children
+  N-->>Admin: notification with childrenCount
+```
+
+| Situation | Answer |
+| --- | --- |
+| The parent has children | `childrenCount` is the number of children |
+| No children yet | `childrenCount: 0` |
+| children-service does not answer, or `CHILDREN_SERVICE_URL` is not set | `childrenCount: null` (unknown). The list still loads: this is a nice-to-have, not a requirement |
+| The entry is not an approved parent | no `childrenCount` |
+
+The admin's own login token is forwarded, so children-service applies its own rules.
+Code: `services/notifications-service/src/children-client/children-client.service.ts` and `NotificationsService.list`. Tests: `services/notifications-service/test/notifications.e2e-spec.ts` ("an approved parent shows how many children are linked...", including the case where children-service is down).
+
+**Also in the project (shared users-service).** users-service asks Hala's children-service before an admin deletes a parent.
 
 Why: a parent who still has children at the nursery must not vanish, because the children would be left without a parent.
 
@@ -406,7 +496,7 @@ sequenceDiagram
 The admin's own login token is forwarded, so children-service applies its own rules (it knows who is allowed to list a parent's children).
 Code: `services/users-service/src/children-client/children-client.service.ts` and `UsersService.remove` in `users/users.service.ts`.
 
-**How to test**
+**How to test the users-service check**
 
 1. Run children-service (4003) and users-service. As admin, add a child for a parent in **Admin > Children**.
 2. In **Admin > Users**, delete that parent. The message "This parent still has 1 child…" appears and the parent stays.
@@ -427,6 +517,7 @@ Status: **to be filled after the services go online** (the project must run onli
 | api-gateway | Render (web service) | `https://<to be filled>` |
 | users-service | Render | `https://<to be filled>` |
 | registration-service | Render | `https://<to be filled>` |
+| notifications-service | Render | `https://<to be filled>` |
 | auth-service | Render | `https://<to be filled>` |
 | Databases | MongoDB Atlas, cluster `wws-nursery`, one database per service | not public |
 
@@ -437,9 +528,10 @@ The Render services are described in `render.yaml` (a Blueprint), so they are cr
 | Service | Variables |
 | --- | --- |
 | users-service | `PORT`, `MONGO_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `FRONTEND_ORIGIN`, `CHILDREN_SERVICE_URL`, `CHILDREN_SERVICE_TIMEOUT_MS`, `BCRYPT_ROUNDS`, and for the one-time first admin: `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` |
-| registration-service | `PORT`, `MONGO_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `USERS_SERVICE_URL`, `USERS_SERVICE_TIMEOUT_MS`, `FRONTEND_ORIGIN`, `BCRYPT_ROUNDS` |
+| registration-service | `PORT`, `MONGO_URI`, `JWT_SECRET`, `INTERNAL_API_KEY`, `USERS_SERVICE_URL`, `USERS_SERVICE_TIMEOUT_MS`, `NOTIFICATIONS_SERVICE_URL`, `NOTIFICATIONS_SERVICE_TIMEOUT_MS`, `FRONTEND_ORIGIN`, `BCRYPT_ROUNDS` |
+| notifications-service | `PORT`, `MONGO_URI` (database `notifications_db`), `JWT_SECRET`, `INTERNAL_API_KEY`, `CHILDREN_SERVICE_URL`, `CHILDREN_SERVICE_TIMEOUT_MS`, `FRONTEND_ORIGIN` |
 | auth-service | `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `INTERNAL_API_KEY`, `USERS_SERVICE_URL`, `USERS_SERVICE_TIMEOUT_MS`, `REGISTRATION_SERVICE_URL`, `FRONTEND_ORIGIN` |
-| api-gateway | `PORT`, `FRONTEND_ORIGIN`, `AUTH_SERVICE_URL`, `USERS_SERVICE_URL`, `REGISTRATION_SERVICE_URL`, `CHILDREN_SERVICE_URL`, `ATTENDANCE_SERVICE_URL`, the other teammates' `*_SERVICE_URL`, `GATEWAY_TIMEOUT_MS`, `RATE_LIMIT_PER_MINUTE` |
+| api-gateway | `PORT`, `FRONTEND_ORIGIN`, `AUTH_SERVICE_URL`, `USERS_SERVICE_URL`, `REGISTRATION_SERVICE_URL`, `NOTIFICATIONS_SERVICE_URL`, `CHILDREN_SERVICE_URL`, `ATTENDANCE_SERVICE_URL`, the other teammates' `*_SERVICE_URL`, `GATEWAY_TIMEOUT_MS`, `RATE_LIMIT_PER_MINUTE` |
 | Website | `NEXT_PUBLIC_API_URL` (the gateway address), or one `NEXT_PUBLIC_<SERVICE>_SERVICE_URL` per service |
 
 `JWT_SECRET` and `INTERNAL_API_KEY` must be the **same value in every service**. On a free host the first request after a quiet period can take about a minute while the service wakes up; the gateway waits up to 65 seconds for it (`GATEWAY_TIMEOUT_MS`).
@@ -450,8 +542,8 @@ The Render services are described in `render.yaml` (a Blueprint), so they are cr
 
 **Needs:** Node.js 22 or newer, and a MongoDB Atlas cluster (steps for the database user and the network access list are in `services/README.md`).
 
-**1. Settings.** In each of `services/users-service`, `services/registration-service`, `services/auth-service`, `services/api-gateway` and `frontend`:
-`copy .env.example .env` (the website uses `.env.local`), then fill in `MONGO_URI` (use `users_db` and `registration_db`), the same `JWT_SECRET` and `INTERNAL_API_KEY` everywhere, and in the website `NEXT_PUBLIC_API_URL=http://localhost:4000`.
+**1. Settings.** In each of `services/users-service`, `services/registration-service`, `services/notifications-service`, `services/auth-service`, `services/api-gateway` and `frontend`:
+`copy .env.example .env` (the website uses `.env.local`), then fill in `MONGO_URI` (use `users_db`, `registration_db` and `notifications_db`), the same `JWT_SECRET` and `INTERNAL_API_KEY` everywhere, and in the website `NEXT_PUBLIC_API_URL=http://localhost:4000`.
 
 **2. Install and start** (one terminal each, in this order):
 
@@ -459,12 +551,13 @@ The Render services are described in `render.yaml` (a Blueprint), so they are cr
 cd services\users-service && npm install && npm run start:dev          (port 4002)
 cd services\users-service && npm run seed:admin                          (once: creates the first admin)
 cd services\registration-service && npm install && npm run start:dev    (port 4011)
+cd services\notifications-service && npm install && npm run start:dev   (port 4012)
 cd services\auth-service && npm install && npm run start:dev            (port 4001)
 cd services\api-gateway && npm install && npm run start:dev             (port 4000)
 cd frontend && npm install && npm run dev                               (port 3000)
 ```
 
-Each service prints `... is running on http://localhost:<port>`. `http://localhost:4000/health` should show auth, users and registration as `up`.
+Each service prints `... is running on http://localhost:<port>`. `http://localhost:4000/health` should show auth, users, registration and notifications as `up`. (notifications-service is optional for the gateway, but the live alert needs it.)
 
 **3. Try it:**
 
@@ -479,7 +572,8 @@ Each service prints `... is running on http://localhost:<port>`. `http://localho
 | Folder | Command | Tests |
 | --- | --- | --- |
 | `services/users-service` | `npm run test:e2e` | 23 |
-| `services/registration-service` | `npm run test:e2e` | 30 |
+| `services/registration-service` | `npm run test:e2e` | 34 |
+| `services/notifications-service` | `npm run test:e2e` | 11 |
 | `services/auth-service` | `npm run test:e2e` | 14 |
 | `services/api-gateway` | `npm run test:e2e` | 19 |
 | `frontend` | `npm run build` | all pages build (About static, Staff ISR 1m) |
