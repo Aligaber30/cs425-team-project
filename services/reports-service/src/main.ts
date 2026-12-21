@@ -15,4 +15,4 @@ async function bootstrap() {
   await app.listen(port);
   console.log(`reports-service is running on http://localhost:${port}`);
 }
-await bootstrap();
+void bootstrap();

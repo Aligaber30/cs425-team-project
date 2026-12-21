@@ -14,4 +14,4 @@ async function bootstrap() {
 
   await app.listen(process.env.PORT ?? 4003);
 }
-await bootstrap();
+void bootstrap();

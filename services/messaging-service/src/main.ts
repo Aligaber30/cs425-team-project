@@ -17,4 +17,4 @@ async function bootstrap() {
   await app.listen(port);
   console.log(`messaging-service is running on http://localhost:${port}`);
 }
-await bootstrap();
+void bootstrap();
