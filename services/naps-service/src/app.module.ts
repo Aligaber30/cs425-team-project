@@ -16,14 +16,22 @@ import { NapsModule } from './naps/naps.module.js';
       inject: [ConfigService],
       // lazyConnection: the app starts listening without waiting for MongoDB. Vercel stops a function
       // that has not called listen() within about a second; queries wait until the connection is open.
-      useFactory: (config: ConfigService) => ({
-        uri: config.getOrThrow<string>('MONGO_URI'),
-        lazyConnection: true,
-        // Nothing waits for the first connection, so say in the log why it failed (the message has no password).
-        onConnectionCreate: (connection: Connection) => {
-          connection.asPromise().catch((error: Error) => new Logger('MongoDB').error(`${error.name}: ${error.message}`));
-        },
-      }),
+      useFactory: (config: ConfigService) => {
+        const uri = config.getOrThrow<string>('MONGO_URI');
+        return {
+          uri,
+          lazyConnection: true,
+          // Mongoose does not try again when the first connection fails (a serverless function frozen in the
+          // middle of connecting is enough for that), so try again until it opens. The message has no password.
+          onConnectionCreate: (connection: Connection) => {
+            const retry = (error: Error) => {
+              new Logger('MongoDB').error(`${error.name}: ${error.message}`);
+              setTimeout(() => void connection.openUri(uri).catch(retry), 2000);
+            };
+            void connection.asPromise().catch(retry);
+          },
+        };
+      },
     }),
     // Checks the login tokens auth-service signs, with the same JWT_SECRET.
     JwtModule.registerAsync({
