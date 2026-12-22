@@ -13,7 +13,9 @@ import { NapsModule } from './naps/naps.module.js';
     // This service's own database. It never reads another service's database.
     MongooseModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({ uri: config.getOrThrow<string>('MONGO_URI') }),
+      // lazyConnection: the app starts listening without waiting for MongoDB. Vercel stops a function
+      // that has not called listen() within about a second; queries wait until the connection is open.
+      useFactory: (config: ConfigService) => ({ uri: config.getOrThrow<string>('MONGO_URI'), lazyConnection: true }),
     }),
     // Checks the login tokens auth-service signs, with the same JWT_SECRET.
     JwtModule.registerAsync({
