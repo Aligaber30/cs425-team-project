@@ -1,7 +1,8 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
+import type { Connection } from 'mongoose';
 import { CommonModule } from './common/common.module.js';
 import { HealthModule } from './health/health.module.js';
 import { NapsModule } from './naps/naps.module.js';
@@ -15,7 +16,14 @@ import { NapsModule } from './naps/naps.module.js';
       inject: [ConfigService],
       // lazyConnection: the app starts listening without waiting for MongoDB. Vercel stops a function
       // that has not called listen() within about a second; queries wait until the connection is open.
-      useFactory: (config: ConfigService) => ({ uri: config.getOrThrow<string>('MONGO_URI'), lazyConnection: true }),
+      useFactory: (config: ConfigService) => ({
+        uri: config.getOrThrow<string>('MONGO_URI'),
+        lazyConnection: true,
+        // Nothing waits for the first connection, so say in the log why it failed (the message has no password).
+        onConnectionCreate: (connection: Connection) => {
+          connection.on('error', (error: Error) => new Logger('MongoDB').error(`${error.name}: ${error.message}`));
+        },
+      }),
     }),
     // Checks the login tokens auth-service signs, with the same JWT_SECRET.
     JwtModule.registerAsync({
