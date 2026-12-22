@@ -21,7 +21,7 @@ import { NapsModule } from './naps/naps.module.js';
         lazyConnection: true,
         // Nothing waits for the first connection, so say in the log why it failed (the message has no password).
         onConnectionCreate: (connection: Connection) => {
-          connection.on('error', (error: Error) => new Logger('MongoDB').error(`${error.name}: ${error.message}`));
+          connection.asPromise().catch((error: Error) => new Logger('MongoDB').error(`${error.name}: ${error.message}`));
         },
       }),
     }),
