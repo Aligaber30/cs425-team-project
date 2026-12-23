@@ -1,17 +1,17 @@
 import LessonPlanPage from '@/features/learning/LessonPlanPage';
 import { SERVICE_URLS } from '@/lib/config';
 
-// ISR: the page is built once, then rebuilt in the background at most every 60 seconds.
+// ISR: the page is built once, then rebuilt in the background at most every 10 seconds.
 // Every family sees the same plan, and GET /lessons/plan is public and holds nothing private.
-export const revalidate = 60;
+export const revalidate = 10;
 
 async function loadPlan() {
   try {
-    const res = await fetch(`${SERVICE_URLS.learning}/lessons/plan`, { next: { revalidate: 60 } });
+    const res = await fetch(`${SERVICE_URLS.learning}/lessons/plan`, { next: { revalidate: 10 } });
     if (!res.ok) throw new Error(`learning-service answered ${res.status}`);
     return { lessons: (await res.json()).lessons, failed: false };
   } catch {
-    return { lessons: [], failed: true }; // the page still builds, and tries again in 60 s
+    return { lessons: [], failed: true }; // the page still builds, and tries again in 10 s
   }
 }
 
