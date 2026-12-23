@@ -52,6 +52,8 @@ cs425-team-project/
 | attendance-service | https://wws-attendance-service.vercel.app |
 | meals-service | https://wws-meals-service.vercel.app |
 | naps-service | https://wws-naps-service.vercel.app |
+| messaging-service | https://wws-messaging-service.vercel.app |
+| reports-service | https://wws-reports-service.vercel.app |
 | Other services | TBD |
 
 ## Also used for CS442
